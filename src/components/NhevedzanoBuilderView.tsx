@@ -31,6 +31,7 @@ import {
   sortEvents,
   statusTextColor,
 } from '../utils/programmeUtils';
+import { PastorQuickBuilder } from './PastorQuickBuilder';
 
 interface NhevedzanoBuilderViewProps {
   year: number;
@@ -158,6 +159,7 @@ export function NhevedzanoBuilderView({
 
   return (
     <div className="space-y-6">
+      <PastorQuickBuilder year={year} events={events} />
       {/* Header */}
       <section className="bg-navy text-white rounded-xl p-6 sm:p-8 space-y-5">
         <div className="max-w-2xl">
