@@ -1,0 +1,404 @@
+{
+  "entities": {
+    "OrganizationSettings": {
+      "title": "OrganizationSettings",
+      "description": "Global RCI organisation configuration and 2027 programme settings.",
+      "type": "object",
+      "properties": {
+        "orgName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nationalBodyName": { "type": "string", "maxLength": 160 },
+        "programmeYear": { "type": "integer" },
+        "motto": { "type": "string", "maxLength": 300 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "allowPublicLinks": { "type": "boolean" },
+        "setupCompleted": { "type": "boolean" },
+        "currentNationalVersion": { "type": "integer" },
+        "nationalPublishedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["orgName", "programmeYear", "allowPublicLinks", "setupCompleted", "currentNationalVersion", "updatedAt", "updatedByUid"]
+    },
+    "RanganoHuru": {
+      "title": "RanganoHuru",
+      "description": "Regional Rangano Huru administrative unit under RCI National.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "code": { "type": "string", "maxLength": 40 },
+        "region": { "type": "string", "maxLength": 120 },
+        "leaderName": { "type": "string", "maxLength": 160 },
+        "contactNote": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "currentVersion": { "type": "integer" },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "status", "currentVersion", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Congregation": {
+      "title": "Congregation",
+      "description": "Local congregation belonging to a parent Rangano Huru.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "code": { "type": "string", "maxLength": 40 },
+        "rhId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "address": { "type": "string", "maxLength": 300 },
+        "pastorName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "currentVersion": { "type": "integer" },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "rhId", "status", "currentVersion", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User role assignment and organisational scope.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["national_admin", "rh_admin", "congregation_admin", "member"] },
+        "rhId": { "type": "string", "maxLength": 128 },
+        "congregationId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "rhId", "congregationId", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII record containing user email address.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "ProgrammeEvent": {
+      "title": "ProgrammeEvent",
+      "description": "Annual church programme event across National, Rangano Huru, or Congregation level.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "level": { "type": "string", "enum": ["national", "rh", "congregation"] },
+        "rhId": { "type": "string", "maxLength": 128 },
+        "congregationId": { "type": "string", "maxLength": 128 },
+        "organisingBody": { "type": "string", "maxLength": 200 },
+        "responsiblePerson": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 100 },
+        "targetParticipants": { "type": "string", "maxLength": 200 },
+        "preparationRequirements": { "type": "string", "maxLength": 1000 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "venue": { "type": "string", "maxLength": 250 },
+        "startDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "endDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["Proposed", "Pending approval", "Approved", "Published", "Completed", "Cancelled"] },
+        "flexibility": { "type": "string", "enum": ["fixed", "preferred", "flexible"] },
+        "parentEventId": { "type": "string", "maxLength": 128 },
+        "parentEventLevel": { "type": "string", "enum": ["", "national", "rh"] },
+        "parentEventTitle": { "type": "string", "maxLength": 200 },
+        "isInherited": { "type": "boolean" },
+        "leagueId": { "type": "string", "maxLength": 128 },
+        "leagueName": { "type": "string", "maxLength": 160 },
+        "leagueUnitId": { "type": "string", "maxLength": 128 },
+        "version": { "type": "integer" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "description",
+        "level",
+        "rhId",
+        "congregationId",
+        "organisingBody",
+        "responsiblePerson",
+        "category",
+        "targetParticipants",
+        "preparationRequirements",
+        "notes",
+        "venue",
+        "startDate",
+        "endDate",
+        "startTime",
+        "endTime",
+        "status",
+        "flexibility",
+        "parentEventId",
+        "parentEventLevel",
+        "parentEventTitle",
+        "isInherited",
+        "version",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProgrammeVersion": {
+      "title": "ProgrammeVersion",
+      "description": "Immutable historical publication snapshot metadata for a programme level.",
+      "type": "object",
+      "properties": {
+        "level": { "type": "string", "enum": ["national", "rh", "congregation"] },
+        "rhId": { "type": "string", "maxLength": 128 },
+        "congregationId": { "type": "string", "maxLength": 128 },
+        "scopeName": { "type": "string", "maxLength": 200 },
+        "versionNumber": { "type": "integer" },
+        "summary": { "type": "string", "maxLength": 500 },
+        "eventCount": { "type": "integer" },
+        "publishedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "publishedByName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["level", "rhId", "congregationId", "scopeName", "versionNumber", "summary", "eventCount", "publishedByUid", "publishedByName", "createdAt"]
+    },
+    "ProgrammeVersionItem": {
+      "title": "ProgrammeVersionItem",
+      "description": "Immutable archived event row belonging to a ProgrammeVersion.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "venue": { "type": "string", "maxLength": 250 },
+        "category": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["title", "startDate", "endDate", "venue", "category", "status"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Administrative announcement scoped to National, Rangano Huru, or Congregation level.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "level": { "type": "string", "enum": ["national", "rh", "congregation"] },
+        "rhId": { "type": "string", "maxLength": 128 },
+        "congregationId": { "type": "string", "maxLength": 128 },
+        "priority": { "type": "string", "enum": ["normal", "important"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "level", "rhId", "congregationId", "priority", "createdByUid", "createdByName", "createdAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "Programme inheritance and update notification sent to affected lower organisational levels.",
+      "type": "object",
+      "properties": {
+        "sourceLevel": { "type": "string", "enum": ["national", "rh", "congregation"] },
+        "targetScope": { "type": "string", "enum": ["all", "rh", "congregation"] },
+        "targetRhId": { "type": "string", "maxLength": 128 },
+        "targetCongregationId": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "eventTitle": { "type": "string", "maxLength": 200 },
+        "changeType": { "type": "string", "enum": ["published", "created", "updated", "cancelled"] },
+        "message": { "type": "string", "maxLength": 500 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceLevel", "targetScope", "targetRhId", "targetCongregationId", "eventId", "eventTitle", "changeType", "message", "createdByUid", "createdByName", "createdAt"]
+    },
+    "ReadNotificationMarker": {
+      "title": "ReadNotificationMarker",
+      "description": "Per-user marker indicating a notification has been read.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "readAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "readAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable programme change history record.",
+      "type": "object",
+      "properties": {
+        "level": { "type": "string", "enum": ["national", "rh", "congregation"] },
+        "rhId": { "type": "string", "maxLength": 128 },
+        "congregationId": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "eventTitle": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "enum": ["created", "updated", "cancelled", "published", "inherited"] },
+        "summary": { "type": "string", "maxLength": 500 },
+        "previousStatus": { "type": "string", "maxLength": 40 },
+        "newStatus": { "type": "string", "maxLength": 40 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["level", "rhId", "congregationId", "eventId", "eventTitle", "action", "summary", "previousStatus", "newStatus", "actorUid", "actorName", "actorRole", "createdAt"]
+    },
+    "ConflictResolution": {
+      "title": "ConflictResolution",
+      "description": "Recorded administrator approval or rejection for a scheduling conflict and suggested alternative date.",
+      "type": "object",
+      "properties": {
+        "conflictKey": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "affectedEventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockingEventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "affectedLevel": { "type": "string", "enum": ["national", "rh", "congregation"] },
+        "rhId": { "type": "string", "maxLength": 128 },
+        "congregationId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["approved", "rejected"] },
+        "originalStartDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "originalEndDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "chosenStartDate": { "type": "string", "maxLength": 10 },
+        "chosenEndDate": { "type": "string", "maxLength": 10 },
+        "note": { "type": "string", "maxLength": 500 },
+        "resolvedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "resolvedByName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conflictKey", "affectedEventId", "blockingEventId", "affectedLevel", "rhId", "congregationId", "status", "originalStartDate", "originalEndDate", "chosenStartDate", "chosenEndDate", "note", "resolvedByUid", "resolvedByName", "createdAt"]
+    },
+    "League": {
+      "title": "League",
+      "description": "Official national league or church organisation with independently configurable administrative hierarchy.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 500 },
+        "structureType": { "type": "string", "enum": ["national_rh_sungano_cong", "national_rh_cong", "national_cong", "national_only"] },
+        "usesRanganoHuru": { "type": "boolean" },
+        "usesSungano": { "type": "boolean" },
+        "sunganoLabel": { "type": "string", "maxLength": 80 },
+        "nationalLeaderName": { "type": "string", "maxLength": 160 },
+        "nationalContactEmail": { "type": "string", "maxLength": 160 },
+        "nationalContactPhone": { "type": "string", "maxLength": 60 },
+        "nationalCurrentVersion": { "type": "integer" },
+        "nationalPublishedAt": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "displayOrder": { "type": "integer" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "structureType", "usesRanganoHuru", "usesSungano", "sunganoLabel", "nationalCurrentVersion", "status", "displayOrder", "updatedByUid", "updatedAt"]
+    },
+    "LeagueUnit": {
+      "title": "LeagueUnit",
+      "description": "Rangano Huru representation, Sungano/local structure, or congregational representation under a national league.",
+      "type": "object",
+      "properties": {
+        "leagueId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitType": { "type": "string", "enum": ["rh_rep", "sungano", "congregation_rep"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "rhId": { "type": "string", "maxLength": 128 },
+        "congregationId": { "type": "string", "maxLength": 128 },
+        "leaderName": { "type": "string", "maxLength": 160 },
+        "contactPhone": { "type": "string", "maxLength": 60 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "contactNote": { "type": "string", "maxLength": 300 },
+        "programmeStatus": { "type": "string", "enum": ["not_received", "received", "submitted", "completed"] },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["leagueId", "unitType", "name", "rhId", "congregationId", "programmeStatus", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "LeagueCoverage": {
+      "title": "LeagueCoverage",
+      "description": "Per-Rangano Huru annual programme coverage status for a national league or organisation.",
+      "type": "object",
+      "properties": {
+        "leagueId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rhId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programmeYear": { "type": "integer" },
+        "receivedProgramme": { "type": "boolean" },
+        "submittedProgramme": { "type": "boolean" },
+        "completedPlanning": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["leagueId", "rhId", "programmeYear", "receivedProgramme", "submittedProgramme", "completedPlanning", "notes", "updatedByUid", "updatedByName", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/OrganizationSettings" },
+      "description": "Singleton RCI organisation settings document (settingId = organization)."
+    },
+    "/ranganoHuru/{rhId}": {
+      "schema": { "$ref": "#/entities/RanganoHuru" },
+      "description": "Regional Rangano Huru units."
+    },
+    "/congregations/{congId}": {
+      "schema": { "$ref": "#/entities/Congregation" },
+      "description": "Local congregations linked to a parent Rangano Huru."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User RBAC role and organisational scope."
+    },
+    "/users/{uid}/readNotifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/ReadNotificationMarker" },
+      "description": "Per-user notification read receipts."
+    },
+    "/userPrivate/{uid}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Isolated PII email record for each user."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ProgrammeEvent" },
+      "description": "Annual church programme events across National, R/H, and Congregation levels."
+    },
+    "/programmeVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/ProgrammeVersion" },
+      "description": "Historical publication version metadata snapshots."
+    },
+    "/programmeVersions/{versionId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ProgrammeVersionItem" },
+      "description": "Archived event rows for a published programme version."
+    },
+    "/announcements/{annId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Scoped administrative announcements."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "Cross-level programme update and inheritance notifications."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable programme change history logs."
+    },
+    "/conflictResolutions/{resolutionId}": {
+      "schema": { "$ref": "#/entities/ConflictResolution" },
+      "description": "Administrator decisions approving or rejecting suggested alternative dates for scheduling conflicts."
+    },
+    "/leagues/{leagueId}": {
+      "schema": { "$ref": "#/entities/League" },
+      "description": "The seven official national leagues and church organisations with independently configurable hierarchies."
+    },
+    "/leagueUnits/{unitId}": {
+      "schema": { "$ref": "#/entities/LeagueUnit" },
+      "description": "Rangano Huru representations, Sungano/local chapters, and congregational representations per league."
+    },
+    "/leagueCoverage/{coverageId}": {
+      "schema": { "$ref": "#/entities/LeagueCoverage" },
+      "description": "Coverage tracking status per league and Rangano Huru unit."
+    }
+  }
+}

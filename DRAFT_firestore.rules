@@ -1,0 +1,632 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateString(s) {
+      return s is string && s.size() == 10 && s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedNationalAdmin() {
+      return isVerified() && request.auth.token.email == 'daddysash5@gmail.com';
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(userDocPath());
+    }
+
+    function userData() {
+      return get(userDocPath()).data;
+    }
+
+    function isNationalAdmin() {
+      return isBootstrappedNationalAdmin() ||
+        (isVerified() && hasUserDoc() && userData().role == 'national_admin');
+    }
+
+    function isRhAdmin() {
+      return isVerified() && hasUserDoc() && userData().role == 'rh_admin' && userData().rhId.size() > 0;
+    }
+
+    function isRhAdminFor(rhId) {
+      return isRhAdmin() && rhId is string && rhId.size() > 0 && userData().rhId == rhId;
+    }
+
+    function isCongAdmin() {
+      return isVerified() && hasUserDoc() && userData().role == 'congregation_admin' && userData().congregationId.size() > 0;
+    }
+
+    function isCongAdminFor(congId) {
+      return isCongAdmin() && congId is string && congId.size() > 0 && userData().congregationId == congId;
+    }
+
+    function myRhId() {
+      return hasUserDoc() ? userData().rhId : '';
+    }
+
+    function myCongId() {
+      return hasUserDoc() ? userData().congregationId : '';
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (no existing()/diff() inside helpers)
+    // -------------------------------------------------------------------------
+    function isValidOrganizationSettings(d) {
+      return d.keys().hasAll([
+        'orgName', 'programmeYear', 'allowPublicLinks', 'setupCompleted',
+        'currentNationalVersion', 'updatedAt', 'updatedByUid'
+      ]) &&
+      d.keys().hasOnly([
+        'orgName', 'nationalBodyName', 'programmeYear', 'motto', 'contactEmail',
+        'allowPublicLinks', 'setupCompleted', 'currentNationalVersion',
+        'nationalPublishedAt', 'updatedAt', 'updatedByUid'
+      ]) &&
+      d.orgName is string && d.orgName.size() >= 1 && d.orgName.size() <= 160 &&
+      (!('nationalBodyName' in d) || (d.nationalBodyName is string && d.nationalBodyName.size() <= 160)) &&
+      d.programmeYear is int && d.programmeYear >= 2026 && d.programmeYear <= 2035 &&
+      (!('motto' in d) || (d.motto is string && d.motto.size() <= 300)) &&
+      (!('contactEmail' in d) || (d.contactEmail is string && d.contactEmail.size() <= 160)) &&
+      d.allowPublicLinks is bool &&
+      d.setupCompleted is bool &&
+      d.currentNationalVersion is int && d.currentNationalVersion >= 0 &&
+      (!('nationalPublishedAt' in d) || (d.nationalPublishedAt is string && d.nationalPublishedAt.size() <= 40)) &&
+      d.updatedAt is timestamp && d.updatedAt == request.time &&
+      d.updatedByUid is string && d.updatedByUid == request.auth.uid && isValidId(d.updatedByUid);
+    }
+
+    function isValidRanganoHuru(d) {
+      return d.keys().hasAll(['name', 'status', 'currentVersion', 'createdByUid', 'createdAt', 'updatedAt']) &&
+      d.keys().hasOnly(['name', 'code', 'region', 'leaderName', 'contactNote', 'status', 'currentVersion', 'publishedAt', 'createdByUid', 'createdAt', 'updatedAt']) &&
+      d.name is string && d.name.size() >= 1 && d.name.size() <= 160 &&
+      (!('code' in d) || (d.code is string && d.code.size() <= 40)) &&
+      (!('region' in d) || (d.region is string && d.region.size() <= 120)) &&
+      (!('leaderName' in d) || (d.leaderName is string && d.leaderName.size() <= 160)) &&
+      (!('contactNote' in d) || (d.contactNote is string && d.contactNote.size() <= 300)) &&
+      d.status in ['active', 'archived'] &&
+      d.currentVersion is int && d.currentVersion >= 0 &&
+      (!('publishedAt' in d) || (d.publishedAt is string && d.publishedAt.size() <= 40)) &&
+      isValidId(d.createdByUid) &&
+      d.createdAt is timestamp &&
+      d.updatedAt is timestamp && d.updatedAt == request.time;
+    }
+
+    function isValidCongregation(d) {
+      return d.keys().hasAll(['name', 'rhId', 'status', 'currentVersion', 'createdByUid', 'createdAt', 'updatedAt']) &&
+      d.keys().hasOnly(['name', 'code', 'rhId', 'address', 'pastorName', 'status', 'currentVersion', 'publishedAt', 'createdByUid', 'createdAt', 'updatedAt']) &&
+      d.name is string && d.name.size() >= 1 && d.name.size() <= 160 &&
+      (!('code' in d) || (d.code is string && d.code.size() <= 40)) &&
+      isValidId(d.rhId) &&
+      (!('address' in d) || (d.address is string && d.address.size() <= 300)) &&
+      (!('pastorName' in d) || (d.pastorName is string && d.pastorName.size() <= 160)) &&
+      d.status in ['active', 'archived'] &&
+      d.currentVersion is int && d.currentVersion >= 0 &&
+      (!('publishedAt' in d) || (d.publishedAt is string && d.publishedAt.size() <= 40)) &&
+      isValidId(d.createdByUid) &&
+      d.createdAt is timestamp &&
+      d.updatedAt is timestamp && d.updatedAt == request.time;
+    }
+
+    function isValidUserProfile(d, uid) {
+      return d.keys().hasAll(['uid', 'displayName', 'role', 'rhId', 'congregationId', 'createdAt', 'updatedAt']) &&
+      d.keys().hasOnly(['uid', 'displayName', 'role', 'rhId', 'congregationId', 'createdAt', 'updatedAt']) &&
+      d.uid is string && d.uid == uid && isValidId(d.uid) &&
+      d.displayName is string && d.displayName.size() <= 160 &&
+      d.role in ['national_admin', 'rh_admin', 'congregation_admin', 'member'] &&
+      d.rhId is string && d.rhId.size() <= 128 &&
+      d.congregationId is string && d.congregationId.size() <= 128 &&
+      d.createdAt is timestamp &&
+      d.updatedAt is timestamp && d.updatedAt == request.time;
+    }
+
+    function isValidUserPrivate(d, uid) {
+      return d.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+      d.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+      d.uid is string && d.uid == uid && isValidId(d.uid) &&
+      d.email is string && d.email.size() >= 3 && d.email.size() <= 200 &&
+      d.updatedAt is timestamp && d.updatedAt == request.time;
+    }
+
+    function isValidProgrammeEvent(d) {
+      return d.keys().hasAll([
+        'title', 'description', 'level', 'rhId', 'congregationId',
+        'organisingBody', 'responsiblePerson', 'category', 'targetParticipants',
+        'preparationRequirements', 'notes', 'venue', 'startDate', 'endDate',
+        'startTime', 'endTime', 'status', 'flexibility', 'parentEventId', 'parentEventLevel',
+        'parentEventTitle', 'isInherited', 'version', 'createdByUid',
+        'updatedByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      d.keys().hasOnly([
+        'title', 'description', 'level', 'rhId', 'congregationId',
+        'organisingBody', 'responsiblePerson', 'category', 'targetParticipants',
+        'preparationRequirements', 'notes', 'venue', 'startDate', 'endDate',
+        'startTime', 'endTime', 'status', 'flexibility', 'parentEventId', 'parentEventLevel',
+        'parentEventTitle', 'isInherited', 'version', 'createdByUid',
+        'updatedByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      d.title is string && d.title.size() >= 1 && d.title.size() <= 200 &&
+      d.description is string && d.description.size() <= 2000 &&
+      d.level in ['national', 'rh', 'congregation'] &&
+      d.rhId is string && d.rhId.size() <= 128 &&
+      d.congregationId is string && d.congregationId.size() <= 128 &&
+      ((d.level == 'national' && d.rhId == '' && d.congregationId == '') ||
+       (d.level == 'rh' && isValidId(d.rhId) && d.congregationId == '') ||
+       (d.level == 'congregation' && isValidId(d.rhId) && isValidId(d.congregationId))) &&
+      d.organisingBody is string && d.organisingBody.size() <= 200 &&
+      d.responsiblePerson is string && d.responsiblePerson.size() <= 200 &&
+      d.category is string && d.category.size() <= 100 &&
+      d.targetParticipants is string && d.targetParticipants.size() <= 200 &&
+      d.preparationRequirements is string && d.preparationRequirements.size() <= 1000 &&
+      d.notes is string && d.notes.size() <= 1500 &&
+      d.venue is string && d.venue.size() <= 250 &&
+      isValidDateString(d.startDate) &&
+      isValidDateString(d.endDate) &&
+      d.endDate >= d.startDate &&
+      d.startTime is string && d.startTime.size() <= 10 &&
+      d.endTime is string && d.endTime.size() <= 10 &&
+      d.status in ['Proposed', 'Pending approval', 'Approved', 'Published', 'Completed', 'Cancelled'] &&
+      d.flexibility in ['fixed', 'preferred', 'flexible'] &&
+      d.parentEventId is string && d.parentEventId.size() <= 128 &&
+      d.parentEventLevel in ['', 'national', 'rh'] &&
+      d.parentEventTitle is string && d.parentEventTitle.size() <= 200 &&
+      d.isInherited is bool &&
+      d.version is int && d.version >= 1 &&
+      isValidId(d.createdByUid) &&
+      isValidId(d.updatedByUid) && d.updatedByUid == request.auth.uid &&
+      d.createdAt is timestamp &&
+      d.updatedAt is timestamp && d.updatedAt == request.time;
+    }
+
+    function isValidProgrammeVersion(d) {
+      return d.keys().hasAll([
+        'level', 'rhId', 'congregationId', 'scopeName', 'versionNumber',
+        'summary', 'eventCount', 'publishedByUid', 'publishedByName', 'createdAt'
+      ]) &&
+      d.keys().hasOnly([
+        'level', 'rhId', 'congregationId', 'scopeName', 'versionNumber',
+        'summary', 'eventCount', 'publishedByUid', 'publishedByName', 'createdAt'
+      ]) &&
+      d.level in ['national', 'rh', 'congregation'] &&
+      d.rhId is string && d.rhId.size() <= 128 &&
+      d.congregationId is string && d.congregationId.size() <= 128 &&
+      d.scopeName is string && d.scopeName.size() >= 1 && d.scopeName.size() <= 200 &&
+      d.versionNumber is int && d.versionNumber >= 1 &&
+      d.summary is string && d.summary.size() <= 500 &&
+      d.eventCount is int && d.eventCount >= 0 &&
+      isValidId(d.publishedByUid) && d.publishedByUid == request.auth.uid &&
+      d.publishedByName is string && d.publishedByName.size() <= 160 &&
+      d.createdAt is timestamp && d.createdAt == request.time;
+    }
+
+    function isValidProgrammeVersionItem(d) {
+      return d.keys().hasAll(['title', 'startDate', 'endDate', 'venue', 'category', 'status']) &&
+      d.keys().hasOnly(['title', 'startDate', 'endDate', 'venue', 'category', 'status']) &&
+      d.title is string && d.title.size() <= 200 &&
+      d.startDate is string && d.startDate.size() <= 10 &&
+      d.endDate is string && d.endDate.size() <= 10 &&
+      d.venue is string && d.venue.size() <= 250 &&
+      d.category is string && d.category.size() <= 100 &&
+      d.status is string && d.status.size() <= 40;
+    }
+
+    function isValidAnnouncement(d) {
+      return d.keys().hasAll([
+        'title', 'body', 'level', 'rhId', 'congregationId',
+        'priority', 'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      d.keys().hasOnly([
+        'title', 'body', 'level', 'rhId', 'congregationId',
+        'priority', 'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      d.title is string && d.title.size() >= 1 && d.title.size() <= 200 &&
+      d.body is string && d.body.size() >= 1 && d.body.size() <= 2000 &&
+      d.level in ['national', 'rh', 'congregation'] &&
+      d.rhId is string && d.rhId.size() <= 128 &&
+      d.congregationId is string && d.congregationId.size() <= 128 &&
+      d.priority in ['normal', 'important'] &&
+      isValidId(d.createdByUid) && d.createdByUid == request.auth.uid &&
+      d.createdByName is string && d.createdByName.size() <= 160 &&
+      d.createdAt is timestamp && d.createdAt == request.time;
+    }
+
+    function isValidNotification(d) {
+      return d.keys().hasAll([
+        'sourceLevel', 'targetScope', 'targetRhId', 'targetCongregationId',
+        'eventId', 'eventTitle', 'changeType', 'message',
+        'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      d.keys().hasOnly([
+        'sourceLevel', 'targetScope', 'targetRhId', 'targetCongregationId',
+        'eventId', 'eventTitle', 'changeType', 'message',
+        'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      d.sourceLevel in ['national', 'rh', 'congregation'] &&
+      d.targetScope in ['all', 'rh', 'congregation'] &&
+      d.targetRhId is string && d.targetRhId.size() <= 128 &&
+      d.targetCongregationId is string && d.targetCongregationId.size() <= 128 &&
+      d.eventId is string && d.eventId.size() <= 128 &&
+      d.eventTitle is string && d.eventTitle.size() <= 200 &&
+      d.changeType in ['published', 'created', 'updated', 'cancelled'] &&
+      d.message is string && d.message.size() >= 1 && d.message.size() <= 500 &&
+      isValidId(d.createdByUid) && d.createdByUid == request.auth.uid &&
+      d.createdByName is string && d.createdByName.size() <= 160 &&
+      d.createdAt is timestamp && d.createdAt == request.time;
+    }
+
+    function isValidReadNotification(d, notificationId) {
+      return d.keys().hasAll(['notificationId', 'readAt']) &&
+      d.keys().hasOnly(['notificationId', 'readAt']) &&
+      d.notificationId is string && d.notificationId == notificationId && isValidId(d.notificationId) &&
+      d.readAt is timestamp && d.readAt == request.time;
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll([
+        'level', 'rhId', 'congregationId', 'eventId', 'eventTitle',
+        'action', 'summary', 'previousStatus', 'newStatus',
+        'actorUid', 'actorName', 'actorRole', 'createdAt'
+      ]) &&
+      d.keys().hasOnly([
+        'level', 'rhId', 'congregationId', 'eventId', 'eventTitle',
+        'action', 'summary', 'previousStatus', 'newStatus',
+        'actorUid', 'actorName', 'actorRole', 'createdAt'
+      ]) &&
+      d.level in ['national', 'rh', 'congregation'] &&
+      d.rhId is string && d.rhId.size() <= 128 &&
+      d.congregationId is string && d.congregationId.size() <= 128 &&
+      d.eventId is string && d.eventId.size() <= 128 &&
+      d.eventTitle is string && d.eventTitle.size() <= 200 &&
+      d.action in ['created', 'updated', 'cancelled', 'published', 'inherited'] &&
+      d.summary is string && d.summary.size() >= 1 && d.summary.size() <= 500 &&
+      d.previousStatus is string && d.previousStatus.size() <= 40 &&
+      d.newStatus is string && d.newStatus.size() <= 40 &&
+      isValidId(d.actorUid) && d.actorUid == request.auth.uid &&
+      d.actorName is string && d.actorName.size() <= 160 &&
+      d.actorRole is string && d.actorRole.size() <= 40 &&
+      d.createdAt is timestamp && d.createdAt == request.time;
+    }
+
+    // Helper for scope write authority on an event/announcement/version
+    function canWriteScope(level, rhId, congId) {
+      return isNationalAdmin() ||
+        (level == 'rh' && isRhAdminFor(rhId)) ||
+        (level == 'congregation' && isCongAdminFor(congId));
+    }
+
+    // -------------------------------------------------------------------------
+    // /settings/{settingId}
+    // -------------------------------------------------------------------------
+    match /settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && settingId == 'organization';
+      allow list: if false;
+      allow create, update: if isNationalAdmin() && settingId == 'organization' && isValidOrganizationSettings(incoming());
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /ranganoHuru/{rhId}
+    // -------------------------------------------------------------------------
+    match /ranganoHuru/{rhId} {
+      allow get: if isSignedIn() && isValidId(rhId);
+      allow list: if isSignedIn() && (existing().status == 'active' || isNationalAdmin());
+      allow create: if isNationalAdmin() && isValidId(rhId) && isValidRanganoHuru(incoming()) &&
+        incoming().createdByUid == request.auth.uid && incoming().createdAt == request.time;
+      allow update: if isValidId(rhId) && isValidRanganoHuru(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt && (
+          isNationalAdmin() ||
+          (isRhAdminFor(rhId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'leaderName', 'contactNote', 'currentVersion', 'publishedAt', 'updatedAt'
+          ]))
+        );
+      allow delete: if isNationalAdmin() && isValidId(rhId);
+    }
+
+    // -------------------------------------------------------------------------
+    // /congregations/{congId}
+    // -------------------------------------------------------------------------
+    match /congregations/{congId} {
+      allow get: if isSignedIn() && isValidId(congId);
+      allow list: if isSignedIn() && (existing().status == 'active' || isNationalAdmin() || isRhAdminFor(existing().rhId));
+      allow create: if isValidId(congId) && isValidCongregation(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/ranganoHuru/$(incoming().rhId)) &&
+        (isNationalAdmin() || isRhAdminFor(incoming().rhId));
+      allow update: if isValidId(congId) && isValidCongregation(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().rhId == existing().rhId && (
+          isNationalAdmin() ||
+          isRhAdminFor(existing().rhId) ||
+          (isCongAdminFor(congId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'address', 'pastorName', 'currentVersion', 'publishedAt', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(congId) && (isNationalAdmin() || isRhAdminFor(existing().rhId));
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{uid} and /users/{uid}/readNotifications/{notificationId}
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isNationalAdmin());
+      allow list: if isNationalAdmin();
+      allow create: if isVerified() && isValidId(uid) && request.auth.uid == uid &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().createdAt == request.time && (
+          (isBootstrappedNationalAdmin() && incoming().role == 'national_admin') ||
+          (incoming().role == 'member' && incoming().rhId == '' && incoming().congregationId == '')
+        );
+      allow update: if isVerified() && isValidId(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt && (
+          isNationalAdmin() ||
+          (request.auth.uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if isNationalAdmin() && isValidId(uid) && uid != request.auth.uid;
+
+      match /readNotifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(notificationId) && request.auth.uid == uid;
+        allow list: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+        allow create: if isVerified() && isValidId(uid) && isValidId(notificationId) &&
+          request.auth.uid == uid && isValidReadNotification(incoming(), notificationId);
+        allow update, delete: if false;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /userPrivate/{uid} (PII Email Isolation)
+    // -------------------------------------------------------------------------
+    match /userPrivate/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isNationalAdmin());
+      allow list: if isNationalAdmin();
+      allow create, update: if isVerified() && isValidId(uid) && request.auth.uid == uid &&
+        isValidUserPrivate(incoming(), uid) &&
+        incoming().email == request.auth.token.email;
+      allow delete: if isNationalAdmin() && isValidId(uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // /events/{eventId}
+    // -------------------------------------------------------------------------
+    match /events/{eventId} {
+      function canReadEvent(d) {
+        return isNationalAdmin() ||
+          (isRhAdmin() && (
+            d.level == 'national' ||
+            d.rhId == myRhId()
+          )) ||
+          (isCongAdmin() && (
+            (d.level == 'national' && d.status in ['Published', 'Completed', 'Cancelled']) ||
+            (d.level == 'rh' && d.rhId == myRhId() && d.status in ['Published', 'Completed', 'Cancelled']) ||
+            (d.level == 'congregation' && d.congregationId == myCongId())
+          )) ||
+          (isSignedIn() && d.status in ['Published', 'Completed']);
+      }
+
+      allow get: if isSignedIn() && isValidId(eventId) && canReadEvent(existing());
+      allow list: if isSignedIn() && canReadEvent(existing());
+
+      allow create: if isVerified() && isValidId(eventId) &&
+        isValidProgrammeEvent(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().version == 1 &&
+        (incoming().level == 'national' || exists(/databases/$(database)/documents/ranganoHuru/$(incoming().rhId))) &&
+        (incoming().level != 'congregation' || exists(/databases/$(database)/documents/congregations/$(incoming().congregationId))) &&
+        canWriteScope(incoming().level, incoming().rhId, incoming().congregationId);
+
+      allow update: if isVerified() && isValidId(eventId) &&
+        isValidProgrammeEvent(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().level == existing().level &&
+        incoming().rhId == existing().rhId &&
+        incoming().congregationId == existing().congregationId &&
+        (
+          isNationalAdmin() ||
+          (
+            !(existing().status in ['Completed', 'Cancelled']) &&
+            canWriteScope(existing().level, existing().rhId, existing().congregationId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'organisingBody', 'responsiblePerson', 'category',
+              'targetParticipants', 'preparationRequirements', 'notes', 'venue',
+              'startDate', 'endDate', 'startTime', 'endTime', 'status', 'flexibility',
+              'parentEventId', 'parentEventLevel', 'parentEventTitle',
+              'version', 'updatedByUid', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(eventId) &&
+        canWriteScope(existing().level, existing().rhId, existing().congregationId) &&
+        (isNationalAdmin() || !(existing().status in ['Published', 'Completed']));
+    }
+
+    // -------------------------------------------------------------------------
+    // /programmeVersions/{versionId} & /items/{itemId}
+    // -------------------------------------------------------------------------
+    match /programmeVersions/{versionId} {
+      allow get: if isSignedIn() && isValidId(versionId) && (
+        isNationalAdmin() ||
+        existing().level == 'national' ||
+        (existing().level == 'rh' && existing().rhId == myRhId()) ||
+        (existing().level == 'congregation' && (existing().congregationId == myCongId() || existing().rhId == myRhId()))
+      );
+      allow list: if isSignedIn() && (
+        isNationalAdmin() ||
+        existing().level == 'national' ||
+        (existing().level == 'rh' && existing().rhId == myRhId()) ||
+        (existing().level == 'congregation' && (existing().congregationId == myCongId() || existing().rhId == myRhId()))
+      );
+      allow create: if isVerified() && isValidId(versionId) &&
+        isValidProgrammeVersion(incoming()) &&
+        canWriteScope(incoming().level, incoming().rhId, incoming().congregationId);
+      allow update, delete: if false;
+
+      match /items/{itemId} {
+        allow get: if isSignedIn() && isValidId(versionId) && isValidId(itemId);
+        allow list: if isSignedIn() && isValidId(versionId);
+        allow create: if isVerified() && isValidId(versionId) && isValidId(itemId) &&
+          isValidProgrammeVersionItem(incoming()) &&
+          exists(/databases/$(database)/documents/programmeVersions/$(versionId)) &&
+          canWriteScope(
+            get(/databases/$(database)/documents/programmeVersions/$(versionId)).data.level,
+            get(/databases/$(database)/documents/programmeVersions/$(versionId)).data.rhId,
+            get(/databases/$(database)/documents/programmeVersions/$(versionId)).data.congregationId
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /announcements/{annId}
+    // -------------------------------------------------------------------------
+    match /announcements/{annId} {
+      allow get: if isSignedIn() && isValidId(annId) && (
+        isNationalAdmin() ||
+        existing().level == 'national' ||
+        (existing().level == 'rh' && existing().rhId == myRhId()) ||
+        (existing().level == 'congregation' && (existing().congregationId == myCongId() || existing().rhId == myRhId()))
+      );
+      allow list: if isSignedIn() && (
+        isNationalAdmin() ||
+        existing().level == 'national' ||
+        (existing().level == 'rh' && existing().rhId == myRhId()) ||
+        (existing().level == 'congregation' && (existing().congregationId == myCongId() || existing().rhId == myRhId()))
+      );
+      allow create: if isVerified() && isValidId(annId) &&
+        isValidAnnouncement(incoming()) &&
+        canWriteScope(incoming().level, incoming().rhId, incoming().congregationId);
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(annId) &&
+        canWriteScope(existing().level, existing().rhId, existing().congregationId);
+    }
+
+    // -------------------------------------------------------------------------
+    // /notifications/{notifId}
+    // -------------------------------------------------------------------------
+    match /notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && (
+        isNationalAdmin() ||
+        existing().targetScope == 'all' ||
+        (existing().targetScope == 'rh' && (isRhAdmin() || existing().targetRhId == myRhId())) ||
+        (existing().targetScope == 'congregation' && (existing().targetRhId == myRhId() || existing().targetCongregationId == myCongId()))
+      );
+      allow list: if isSignedIn() && (
+        isNationalAdmin() ||
+        existing().targetScope == 'all' ||
+        (existing().targetScope == 'rh' && (isRhAdmin() || existing().targetRhId == myRhId())) ||
+        (existing().targetScope == 'congregation' && (existing().targetRhId == myRhId() || existing().targetCongregationId == myCongId()))
+      );
+      allow create: if isVerified() && isValidId(notifId) &&
+        isValidNotification(incoming()) && (
+          isNationalAdmin() ||
+          (incoming().sourceLevel == 'rh' && isRhAdminFor(incoming().targetRhId)) ||
+          (incoming().sourceLevel == 'congregation' && isCongAdminFor(incoming().targetCongregationId))
+        );
+      allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /auditLogs/{logId}
+    // -------------------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (
+        isNationalAdmin() ||
+        (isRhAdmin() && (existing().level == 'national' || existing().rhId == myRhId())) ||
+        (isCongAdmin() && (existing().level == 'national' || existing().rhId == myRhId() || existing().congregationId == myCongId()))
+      );
+      allow list: if isSignedIn() && (
+        isNationalAdmin() ||
+        (isRhAdmin() && (existing().level == 'national' || existing().rhId == myRhId())) ||
+        (isCongAdmin() && (existing().level == 'national' || existing().rhId == myRhId() || existing().congregationId == myCongId()))
+      );
+      allow create: if isVerified() && isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        canWriteScope(incoming().level, incoming().rhId, incoming().congregationId);
+      allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /conflictResolutions/{resolutionId}
+    // -------------------------------------------------------------------------
+    function isValidConflictResolution(d) {
+      return d.keys().hasAll([
+        'conflictKey', 'affectedEventId', 'blockingEventId', 'affectedLevel',
+        'rhId', 'congregationId', 'status', 'originalStartDate', 'originalEndDate',
+        'chosenStartDate', 'chosenEndDate', 'note', 'resolvedByUid', 'resolvedByName', 'createdAt'
+      ]) &&
+      d.keys().hasOnly([
+        'conflictKey', 'affectedEventId', 'blockingEventId', 'affectedLevel',
+        'rhId', 'congregationId', 'status', 'originalStartDate', 'originalEndDate',
+        'chosenStartDate', 'chosenEndDate', 'note', 'resolvedByUid', 'resolvedByName', 'createdAt'
+      ]) &&
+      d.conflictKey is string && d.conflictKey.size() >= 1 && d.conflictKey.size() <= 200 &&
+      isValidId(d.affectedEventId) &&
+      isValidId(d.blockingEventId) &&
+      d.affectedLevel in ['national', 'rh', 'congregation'] &&
+      d.rhId is string && d.rhId.size() <= 128 &&
+      d.congregationId is string && d.congregationId.size() <= 128 &&
+      d.status in ['approved', 'rejected'] &&
+      isValidDateString(d.originalStartDate) &&
+      isValidDateString(d.originalEndDate) &&
+      d.chosenStartDate is string && d.chosenStartDate.size() <= 10 &&
+      d.chosenEndDate is string && d.chosenEndDate.size() <= 10 &&
+      d.note is string && d.note.size() <= 500 &&
+      isValidId(d.resolvedByUid) && d.resolvedByUid == request.auth.uid &&
+      d.resolvedByName is string && d.resolvedByName.size() <= 160 &&
+      d.createdAt is timestamp && d.createdAt == request.time;
+    }
+
+    match /conflictResolutions/{resolutionId} {
+      allow get: if isSignedIn() && isValidId(resolutionId) && (
+        isNationalAdmin() ||
+        (isRhAdmin() && (existing().affectedLevel == 'national' || existing().rhId == myRhId())) ||
+        (isCongAdmin() && (existing().rhId == myRhId() || existing().congregationId == myCongId()))
+      );
+      allow list: if isSignedIn() && (
+        isNationalAdmin() ||
+        (isRhAdmin() && (existing().affectedLevel == 'national' || existing().rhId == myRhId())) ||
+        (isCongAdmin() && (existing().rhId == myRhId() || existing().congregationId == myCongId()))
+      );
+      allow create: if isVerified() && isValidId(resolutionId) &&
+        isValidConflictResolution(incoming()) &&
+        canWriteScope(incoming().affectedLevel, incoming().rhId, incoming().congregationId);
+      allow update, delete: if false;
+    }
+  }
+}

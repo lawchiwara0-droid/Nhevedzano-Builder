@@ -1,0 +1,6 @@
+{
+  "name": "RCI Annual Programme Planner 2027",
+  "description": "Reformed Church International annual programme planner for managing the 2027 National Master Programme, Rangano Huru leadership calendar, and local congregation activities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
