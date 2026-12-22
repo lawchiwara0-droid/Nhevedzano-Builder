@@ -173,6 +173,7 @@ service cloud.firestore {
         'preparationRequirements', 'notes', 'venue', 'startDate', 'endDate',
         'startTime', 'endTime', 'status', 'flexibility', 'parentEventId', 'parentEventLevel',
         'parentEventTitle', 'isInherited', 'leagueId', 'leagueName', 'leagueUnitId',
+        'sourceType', 'sourceLabel', 'importBatchId',
         'version', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
       ]) &&
       d.title is string && d.title.size() >= 1 && d.title.size() <= 200 &&
@@ -204,6 +205,9 @@ service cloud.firestore {
       (!('leagueId' in d) || (d.leagueId is string && d.leagueId.size() <= 128)) &&
       (!('leagueName' in d) || (d.leagueName is string && d.leagueName.size() <= 160)) &&
       (!('leagueUnitId' in d) || (d.leagueUnitId is string && d.leagueUnitId.size() <= 128)) &&
+      (!('sourceType' in d) || d.sourceType in ['manual', 'national', 'rh', 'league', 'congregation', 'public_holiday', 'school_term']) &&
+      (!('sourceLabel' in d) || (d.sourceLabel is string && d.sourceLabel.size() <= 160)) &&
+      (!('importBatchId' in d) || (d.importBatchId is string && d.importBatchId.size() <= 128)) &&
       d.version is int && d.version >= 1 &&
       isValidId(d.createdByUid) &&
       isValidId(d.updatedByUid) && d.updatedByUid == request.auth.uid &&
@@ -310,7 +314,7 @@ service cloud.firestore {
       d.congregationId is string && d.congregationId.size() <= 128 &&
       d.eventId is string && d.eventId.size() <= 128 &&
       d.eventTitle is string && d.eventTitle.size() <= 200 &&
-      d.action in ['created', 'updated', 'cancelled', 'published', 'inherited'] &&
+      d.action in ['created', 'updated', 'cancelled', 'published', 'inherited', 'imported'] &&
       d.summary is string && d.summary.size() >= 1 && d.summary.size() <= 500 &&
       d.previousStatus is string && d.previousStatus.size() <= 40 &&
       d.newStatus is string && d.newStatus.size() <= 40 &&
@@ -470,6 +474,7 @@ service cloud.firestore {
               'startDate', 'endDate', 'startTime', 'endTime', 'status', 'flexibility',
               'parentEventId', 'parentEventLevel', 'parentEventTitle',
               'leagueId', 'leagueName', 'leagueUnitId',
+              'sourceType', 'sourceLabel', 'importBatchId',
               'version', 'updatedByUid', 'updatedAt'
             ])
           )
@@ -786,6 +791,150 @@ service cloud.firestore {
           isRhAdminFor(existing().rhId)
         );
       allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /importBatches/{batchId} & /items/{itemId}
+    // -------------------------------------------------------------------------
+    function isValidImportBatch(d) {
+      return d.keys().hasAll([
+        'originalFilename', 'fileId', 'mimeType', 'sizeBytes', 'extractionMethod',
+        'sourceClassification', 'sourceOrganisation', 'targetLevel', 'rhId',
+        'congregationId', 'leagueId', 'programmeYear', 'totalExtracted',
+        'approvedCount', 'rejectedCount', 'needsReviewCount',
+        'skippedDuplicatesCount', 'updatedExistingCount', 'documentNotes',
+        'status', 'uploadedByUid', 'uploadedByName', 'createdAt', 'updatedAt'
+      ]) &&
+      d.keys().hasOnly([
+        'originalFilename', 'fileId', 'mimeType', 'sizeBytes', 'extractionMethod',
+        'sourceClassification', 'sourceOrganisation', 'targetLevel', 'rhId',
+        'congregationId', 'leagueId', 'programmeYear', 'totalExtracted',
+        'approvedCount', 'rejectedCount', 'needsReviewCount',
+        'skippedDuplicatesCount', 'updatedExistingCount', 'documentNotes',
+        'status', 'uploadedByUid', 'uploadedByName', 'createdAt', 'updatedAt'
+      ]) &&
+      d.originalFilename is string && d.originalFilename.size() >= 1 && d.originalFilename.size() <= 255 &&
+      d.fileId is string && d.fileId.size() <= 128 &&
+      d.mimeType is string && d.mimeType.size() <= 120 &&
+      d.sizeBytes is int && d.sizeBytes >= 0 && d.sizeBytes <= 20000000 &&
+      d.extractionMethod in ['ocr_multimodal', 'structured_text'] &&
+      d.sourceClassification in ['national', 'rh', 'league', 'congregation', 'public_holiday', 'school_term'] &&
+      d.sourceOrganisation is string && d.sourceOrganisation.size() <= 160 &&
+      d.targetLevel in ['national', 'rh', 'congregation'] &&
+      d.rhId is string && d.rhId.size() <= 128 &&
+      d.congregationId is string && d.congregationId.size() <= 128 &&
+      d.leagueId is string && d.leagueId.size() <= 128 &&
+      d.programmeYear is int && d.programmeYear >= 2026 && d.programmeYear <= 2035 &&
+      d.totalExtracted is int && d.totalExtracted >= 0 &&
+      d.approvedCount is int && d.approvedCount >= 0 &&
+      d.rejectedCount is int && d.rejectedCount >= 0 &&
+      d.needsReviewCount is int && d.needsReviewCount >= 0 &&
+      d.skippedDuplicatesCount is int && d.skippedDuplicatesCount >= 0 &&
+      d.updatedExistingCount is int && d.updatedExistingCount >= 0 &&
+      d.documentNotes is string && d.documentNotes.size() <= 500 &&
+      d.status in ['extracted', 'in_review', 'partially_imported', 'imported', 'rejected'] &&
+      isValidId(d.uploadedByUid) &&
+      d.uploadedByName is string && d.uploadedByName.size() <= 160 &&
+      d.createdAt is timestamp &&
+      d.updatedAt is timestamp && d.updatedAt == request.time;
+    }
+
+    function isValidImportBatchItem(d) {
+      return d.keys().hasAll([
+        'title', 'description', 'startDate', 'endDate', 'startTime', 'endTime',
+        'venue', 'responsibleOrganisation', 'category', 'sourceLabel', 'sourceType',
+        'confidence', 'flags', 'reviewStatus', 'duplicateAction',
+        'matchedEventId', 'importedEventId', 'rawExcerpt'
+      ]) &&
+      d.keys().hasOnly([
+        'title', 'description', 'startDate', 'endDate', 'startTime', 'endTime',
+        'venue', 'responsibleOrganisation', 'category', 'sourceLabel', 'sourceType',
+        'confidence', 'flags', 'reviewStatus', 'duplicateAction',
+        'matchedEventId', 'importedEventId', 'rawExcerpt'
+      ]) &&
+      d.title is string && d.title.size() <= 200 &&
+      d.description is string && d.description.size() <= 2000 &&
+      d.startDate is string && d.startDate.size() <= 10 &&
+      d.endDate is string && d.endDate.size() <= 10 &&
+      d.startTime is string && d.startTime.size() <= 10 &&
+      d.endTime is string && d.endTime.size() <= 10 &&
+      d.venue is string && d.venue.size() <= 250 &&
+      d.responsibleOrganisation is string && d.responsibleOrganisation.size() <= 200 &&
+      d.category is string && d.category.size() <= 100 &&
+      d.sourceLabel is string && d.sourceLabel.size() <= 160 &&
+      d.sourceType in ['manual', 'national', 'rh', 'league', 'congregation', 'public_holiday', 'school_term'] &&
+      d.confidence in ['high', 'medium', 'low'] &&
+      d.flags is string && d.flags.size() <= 500 &&
+      d.reviewStatus in ['pending', 'approved', 'rejected', 'skipped'] &&
+      d.duplicateAction in ['none', 'skip', 'update', 'create_new'] &&
+      d.matchedEventId is string && d.matchedEventId.size() <= 128 &&
+      d.importedEventId is string && d.importedEventId.size() <= 128 &&
+      d.rawExcerpt is string && d.rawExcerpt.size() <= 500;
+    }
+
+    match /importBatches/{batchId} {
+      allow get: if isSignedIn() && isValidId(batchId) && (
+        isNationalAdmin() ||
+        (isRhAdmin() && existing().rhId == myRhId()) ||
+        (isCongAdmin() && existing().congregationId == myCongId()) ||
+        existing().uploadedByUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isNationalAdmin() ||
+        (isRhAdmin() && existing().rhId == myRhId()) ||
+        (isCongAdmin() && existing().congregationId == myCongId()) ||
+        existing().uploadedByUid == request.auth.uid
+      );
+      allow create: if isVerified() && isValidId(batchId) &&
+        isValidImportBatch(incoming()) &&
+        incoming().uploadedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        canWriteScope(incoming().targetLevel, incoming().rhId, incoming().congregationId);
+      allow update: if isVerified() && isValidId(batchId) &&
+        isValidImportBatch(incoming()) &&
+        incoming().uploadedByUid == existing().uploadedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().originalFilename == existing().originalFilename &&
+        incoming().fileId == existing().fileId &&
+        incoming().targetLevel == existing().targetLevel &&
+        incoming().rhId == existing().rhId &&
+        incoming().congregationId == existing().congregationId &&
+        incoming().sourceClassification == existing().sourceClassification &&
+        canWriteScope(existing().targetLevel, existing().rhId, existing().congregationId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'sourceOrganisation', 'leagueId', 'totalExtracted',
+          'approvedCount', 'rejectedCount', 'needsReviewCount',
+          'skippedDuplicatesCount', 'updatedExistingCount', 'documentNotes',
+          'status', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /items/{itemId} {
+        function parentBatch() {
+          return get(/databases/$(database)/documents/importBatches/$(batchId)).data;
+        }
+        allow get: if isSignedIn() && isValidId(batchId) && isValidId(itemId) && (
+          isNationalAdmin() ||
+          parentBatch().uploadedByUid == request.auth.uid ||
+          (isRhAdmin() && parentBatch().rhId == myRhId()) ||
+          (isCongAdmin() && parentBatch().congregationId == myCongId())
+        );
+        allow list: if isSignedIn() && isValidId(batchId) && (
+          isNationalAdmin() ||
+          parentBatch().uploadedByUid == request.auth.uid ||
+          (isRhAdmin() && parentBatch().rhId == myRhId()) ||
+          (isCongAdmin() && parentBatch().congregationId == myCongId())
+        );
+        allow create, update: if isVerified() && isValidId(batchId) && isValidId(itemId) &&
+          isValidImportBatchItem(incoming()) &&
+          exists(/databases/$(database)/documents/importBatches/$(batchId)) &&
+          canWriteScope(
+            parentBatch().targetLevel,
+            parentBatch().rhId,
+            parentBatch().congregationId
+          );
+        allow delete: if false;
+      }
     }
   }
 }

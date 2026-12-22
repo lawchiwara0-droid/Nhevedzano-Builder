@@ -113,6 +113,9 @@
         "leagueId": { "type": "string", "maxLength": 128 },
         "leagueName": { "type": "string", "maxLength": 160 },
         "leagueUnitId": { "type": "string", "maxLength": 128 },
+        "sourceType": { "type": "string", "enum": ["manual", "national", "rh", "league", "congregation", "public_holiday", "school_term"] },
+        "sourceLabel": { "type": "string", "maxLength": 160 },
+        "importBatchId": { "type": "string", "maxLength": 128 },
         "version": { "type": "integer" },
         "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -237,7 +240,7 @@
         "congregationId": { "type": "string", "maxLength": 128 },
         "eventId": { "type": "string", "maxLength": 128 },
         "eventTitle": { "type": "string", "maxLength": 200 },
-        "action": { "type": "string", "enum": ["created", "updated", "cancelled", "published", "inherited"] },
+        "action": { "type": "string", "enum": ["created", "updated", "cancelled", "published", "inherited", "imported"] },
         "summary": { "type": "string", "maxLength": 500 },
         "previousStatus": { "type": "string", "maxLength": 40 },
         "newStatus": { "type": "string", "maxLength": 40 },
@@ -333,6 +336,64 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["leagueId", "rhId", "programmeYear", "receivedProgramme", "submittedProgramme", "completedPlanning", "notes", "updatedByUid", "updatedByName", "updatedAt"]
+    },
+    "ImportBatch": {
+      "title": "ImportBatch",
+      "description": "Audit record and counts for an uploaded document batch processed through the Import Centre.",
+      "type": "object",
+      "properties": {
+        "originalFilename": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "fileId": { "type": "string", "maxLength": 128 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "extractionMethod": { "type": "string", "enum": ["ocr_multimodal", "structured_text"] },
+        "sourceClassification": { "type": "string", "enum": ["national", "rh", "league", "congregation", "public_holiday", "school_term"] },
+        "sourceOrganisation": { "type": "string", "maxLength": 160 },
+        "targetLevel": { "type": "string", "enum": ["national", "rh", "congregation"] },
+        "rhId": { "type": "string", "maxLength": 128 },
+        "congregationId": { "type": "string", "maxLength": 128 },
+        "leagueId": { "type": "string", "maxLength": 128 },
+        "programmeYear": { "type": "integer" },
+        "totalExtracted": { "type": "integer" },
+        "approvedCount": { "type": "integer" },
+        "rejectedCount": { "type": "integer" },
+        "needsReviewCount": { "type": "integer" },
+        "skippedDuplicatesCount": { "type": "integer" },
+        "updatedExistingCount": { "type": "integer" },
+        "documentNotes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["extracted", "in_review", "partially_imported", "imported", "rejected"] },
+        "uploadedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["originalFilename", "fileId", "mimeType", "sizeBytes", "extractionMethod", "sourceClassification", "sourceOrganisation", "targetLevel", "rhId", "congregationId", "leagueId", "programmeYear", "totalExtracted", "approvedCount", "rejectedCount", "needsReviewCount", "skippedDuplicatesCount", "updatedExistingCount", "documentNotes", "status", "uploadedByUid", "uploadedByName", "createdAt", "updatedAt"]
+    },
+    "ImportBatchItem": {
+      "title": "ImportBatchItem",
+      "description": "Extracted review row saved under an ImportBatch for audit inspection and duplicate tracking.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "venue": { "type": "string", "maxLength": 250 },
+        "responsibleOrganisation": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 100 },
+        "sourceLabel": { "type": "string", "maxLength": 160 },
+        "sourceType": { "type": "string", "enum": ["manual", "national", "rh", "league", "congregation", "public_holiday", "school_term"] },
+        "confidence": { "type": "string", "enum": ["high", "medium", "low"] },
+        "flags": { "type": "string", "maxLength": 500 },
+        "reviewStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "skipped"] },
+        "duplicateAction": { "type": "string", "enum": ["none", "skip", "update", "create_new"] },
+        "matchedEventId": { "type": "string", "maxLength": 128 },
+        "importedEventId": { "type": "string", "maxLength": 128 },
+        "rawExcerpt": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["title", "description", "startDate", "endDate", "startTime", "endTime", "venue", "responsibleOrganisation", "category", "sourceLabel", "sourceType", "confidence", "flags", "reviewStatus", "duplicateAction", "matchedEventId", "importedEventId", "rawExcerpt"]
     }
   },
   "firestore": {
@@ -399,6 +460,14 @@
     "/leagueCoverage/{coverageId}": {
       "schema": { "$ref": "#/entities/LeagueCoverage" },
       "description": "Coverage tracking status per league and Rangano Huru unit."
+    },
+    "/importBatches/{batchId}": {
+      "schema": { "$ref": "#/entities/ImportBatch" },
+      "description": "Uploaded document import history records and approval counts."
+    },
+    "/importBatches/{batchId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ImportBatchItem" },
+      "description": "Extracted rows archived beneath each import batch for review and audit inspection."
     }
   }
 }

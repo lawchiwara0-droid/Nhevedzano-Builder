@@ -1,7 +1,23 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { Building2, Check, Landmark, Plus, Trash2, Users } from 'lucide-react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
+  Building2,
+  Check,
+  CheckCircle2,
+  Circle,
+  Landmark,
+  Plus,
+  Search,
+  Shield,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { ConfirmDialog } from './ConfirmDialog';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
   Congregation,
+  League,
+  NavSection,
   OrganizationSettings,
   ROLE_LABELS,
   RanganoHuru,
@@ -14,7 +30,10 @@ interface AdminSetupViewProps {
   settings: OrganizationSettings | null;
   ranganoHuru: RanganoHuru[];
   congregations: Congregation[];
+  leagues: League[];
+  eventsCount: number;
   allUsers: UserProfile[];
+  onNavigate: (section: NavSection) => void;
   onSaveSettings: (
     next: Omit<OrganizationSettings, 'updatedAt' | 'updatedByUid'>
   ) => Promise<void>;
@@ -39,7 +58,10 @@ export function AdminSetupView({
   settings,
   ranganoHuru,
   congregations,
+  leagues,
+  eventsCount,
   allUsers,
+  onNavigate,
   onSaveSettings,
   onCreateRh,
   onDeleteRh,
@@ -71,10 +93,27 @@ export function AdminSetupView({
   const [congAddress, setCongAddress] = useState('');
   const [congPastor, setCongPastor] = useState('');
 
-  // Local role edits
+  // Local role edits & search
   const [userDrafts, setUserDrafts] = useState<
     Record<string, { role: UserRole; rhId: string; congregationId: string }>
   >({});
+  const [userSearch, setUserSearch] = useState('');
+  const [pendingDeleteRh, setPendingDeleteRh] = useState<RanganoHuru | null>(null);
+  const [pendingDeleteCong, setPendingDeleteCong] = useState<Congregation | null>(null);
+
+  const persistedLeagueCount = useMemo(
+    () => leagues.filter((l) => l.isPersisted).length,
+    [leagues]
+  );
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return allUsers;
+    return allUsers.filter((u) => {
+      const hay = `${u.displayName} ${u.email || ''} ${ROLE_LABELS[u.role]}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [allUsers, userSearch]);
 
   useEffect(() => {
     setOrgName(settings?.orgName || '');
@@ -156,6 +195,104 @@ export function AdminSetupView({
           Configure organisation details, Rangano Huru units, member congregations, and role-based administrator permissions.
         </p>
       </header>
+
+      {/* 0. First Administrator Readiness Checklist (National Admin) */}
+      {isNational && (
+        <section className="bg-surface border border-line rounded-xl p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Shield className="w-5 h-5 text-navy shrink-0" aria-hidden="true" />
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-ink">
+                  Initial administrator readiness checklist
+                </h2>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Live status from Cloud Firestore. No official programme data has been pre-populated.
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-navy bg-navy-tint border border-line-strong px-2.5 py-1 rounded-md">
+              Owner: {BOOTSTRAPPED_ADMIN_EMAIL}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            {[
+              {
+                done: true,
+                label: 'National Admin protection active',
+                detail: 'Database rules restrict full admin access to verified owner and assigned admins.',
+              },
+              {
+                done: Boolean(settings?.setupCompleted),
+                label: 'Organisation settings saved',
+                detail: settings?.setupCompleted
+                  ? `${settings.orgName} · ${settings.programmeYear}`
+                  : 'Complete and save section 1 below.',
+              },
+              {
+                done: ranganoHuru.length > 0,
+                label: `Rangano Huru units (${ranganoHuru.length})`,
+                detail: ranganoHuru.length > 0 ? 'Ready for member congregations.' : 'Add your first Rangano Huru unit below.',
+              },
+              {
+                done: congregations.length > 0,
+                label: `Member congregations (${congregations.length})`,
+                detail: congregations.length > 0 ? 'Ready for local programme planning.' : 'Add congregations under each Rangano Huru.',
+              },
+              {
+                done: persistedLeagueCount >= 7,
+                label: `Official leagues initialised (${persistedLeagueCount}/7)`,
+                detail:
+                  persistedLeagueCount >= 7
+                    ? "Includes Sunday School (Children's Ministries)."
+                    : 'Open Leagues & Sungano and click Initialise 7 official leagues.',
+                actionLabel: persistedLeagueCount >= 7 ? undefined : 'Open Leagues',
+                actionTarget: 'leagues' as NavSection,
+              },
+              {
+                done: eventsCount > 0,
+                label: `Programme events recorded (${eventsCount})`,
+                detail:
+                  eventsCount > 0
+                    ? 'Review order in Nhevedzano Builder.'
+                    : 'Import official documents or add events manually.',
+                actionLabel: eventsCount > 0 ? 'Open Nhevedzano' : 'Open Import Centre',
+                actionTarget: (eventsCount > 0 ? 'nhevedzano' : 'import') as NavSection,
+              },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className={`rounded-lg border p-3.5 flex flex-col justify-between gap-2 ${
+                  item.done ? 'bg-cong-tint/45 border-cong-border' : 'bg-canvas/70 border-line'
+                }`}
+              >
+                <div className="flex items-start gap-2">
+                  {item.done ? (
+                    <CheckCircle2 className="w-4 h-4 text-cong shrink-0 mt-0.5" aria-hidden="true" />
+                  ) : (
+                    <Circle className="w-4 h-4 text-ink-subtle shrink-0 mt-0.5" aria-hidden="true" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-semibold text-ink">{item.label}</div>
+                    <p className="mt-0.5 text-ink-muted leading-relaxed">{item.detail}</p>
+                  </div>
+                </div>
+                {item.actionLabel && item.actionTarget && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(item.actionTarget!)}
+                    className="self-start inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:underline cursor-pointer"
+                  >
+                    <span>{item.actionLabel}</span>
+                    <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 1. Organisation Settings (National Admin) */}
       {isNational && (
@@ -315,7 +452,7 @@ export function AdminSetupView({
                   </div>
                   <button
                     type="button"
-                    onClick={() => void onDeleteRh(rh.id)}
+                    onClick={() => setPendingDeleteRh(rh)}
                     aria-label={`Delete ${rh.name}`}
                     className="p-1.5 text-ink-subtle hover:text-crimson rounded cursor-pointer"
                   >
@@ -416,7 +553,7 @@ export function AdminSetupView({
                     </div>
                     <button
                       type="button"
-                      onClick={() => void onDeleteCongregation(cg.id)}
+                      onClick={() => setPendingDeleteCong(cg)}
                       aria-label={`Delete ${cg.name}`}
                       className="p-1.5 text-ink-subtle hover:text-crimson rounded cursor-pointer"
                     >
@@ -438,13 +575,29 @@ export function AdminSetupView({
       {/* 4. User Role & Permission Management (National Admin) */}
       {isNational && (
         <section className="bg-surface border border-line rounded-xl p-6 space-y-4">
-          <div>
-            <h2 className="font-serif text-xl font-semibold text-ink">
-              User role & permission management ({allUsers.length})
-            </h2>
-            <p className="text-xs text-ink-muted mt-1">
-              Assign administrative roles and organisational scopes. Users automatically appear here after signing in with Google.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h2 className="font-serif text-xl font-semibold text-ink">
+                User role & permission management ({allUsers.length})
+              </h2>
+              <p className="text-xs text-ink-muted mt-1">
+                Assign administrative roles and organisational scopes. Users automatically appear here as General Member / Viewer after signing in with Google.
+              </p>
+            </div>
+            <div className="relative w-full sm:w-64 shrink-0">
+              <Search
+                className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Search users by name or email..."
+                aria-label="Search registered users"
+                className="w-full pl-9 pr-3 py-2 text-xs text-ink bg-canvas/50 border border-line-strong rounded-lg focus:outline-none focus:bg-surface focus:border-navy"
+              />
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -459,37 +612,63 @@ export function AdminSetupView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {allUsers.map((u) => {
+                {filteredUsers.map((u) => {
+                  const isOwner =
+                    (u.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL;
+                  const isSelf = u.uid === profile.uid;
+                  const lockedRole = isOwner || (isSelf && u.role === 'national_admin');
                   const draft = userDrafts[u.uid] || {
                     role: u.role,
                     rhId: u.rhId,
                     congregationId: u.congregationId,
                   };
                   const dirty =
-                    draft.role !== u.role ||
-                    draft.rhId !== u.rhId ||
-                    draft.congregationId !== u.congregationId;
+                    !lockedRole &&
+                    (draft.role !== u.role ||
+                      draft.rhId !== u.rhId ||
+                      draft.congregationId !== u.congregationId);
 
                   return (
                     <tr key={u.uid}>
                       <td className="py-3 px-3">
-                        <div className="font-semibold text-ink text-xs">{u.displayName}</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-ink text-xs">{u.displayName}</span>
+                          {isOwner && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-navy-tint text-navy border border-line-strong">
+                              Owner · Protected
+                            </span>
+                          )}
+                          {isSelf && !isOwner && (
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-surface-subtle text-ink-muted">
+                              You
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] font-mono text-ink-muted">{u.email || u.uid}</div>
                       </td>
                       <td className="py-3 px-3">
                         <select
                           value={draft.role}
-                          onChange={(e) =>
+                          disabled={lockedRole}
+                          onChange={(e) => {
+                            const nextRole = e.target.value as UserRole;
                             setUserDrafts((prev) => ({
                               ...prev,
                               [u.uid]: {
-                                ...draft,
-                                role: e.target.value as UserRole,
+                                role: nextRole,
+                                rhId:
+                                  nextRole === 'national_admin' || nextRole === 'member'
+                                    ? ''
+                                    : draft.rhId,
+                                congregationId:
+                                  nextRole === 'congregation_admin'
+                                    ? draft.congregationId
+                                    : '',
                               },
-                            }))
-                          }
+                            }));
+                          }}
                           aria-label={`Role for ${u.displayName}`}
-                          className="px-2 py-1.5 text-xs bg-surface border border-line-strong rounded-md"
+                          className="px-2 py-1.5 text-xs bg-surface border border-line-strong rounded-md disabled:opacity-60"
                         >
                           {(Object.keys(ROLE_LABELS) as UserRole[]).map((rk) => (
                             <option key={rk} value={rk}>{ROLE_LABELS[rk]}</option>
@@ -499,7 +678,11 @@ export function AdminSetupView({
                       <td className="py-3 px-3">
                         <select
                           value={draft.rhId}
-                          disabled={draft.role === 'national_admin' || draft.role === 'member'}
+                          disabled={
+                            lockedRole ||
+                            draft.role === 'national_admin' ||
+                            draft.role === 'member'
+                          }
                           onChange={(e) =>
                             setUserDrafts((prev) => ({
                               ...prev,
@@ -521,7 +704,7 @@ export function AdminSetupView({
                       <td className="py-3 px-3">
                         <select
                           value={draft.congregationId}
-                          disabled={draft.role !== 'congregation_admin'}
+                          disabled={lockedRole || draft.role !== 'congregation_admin'}
                           onChange={(e) =>
                             setUserDrafts((prev) => ({
                               ...prev,
@@ -560,9 +743,52 @@ export function AdminSetupView({
                 })}
               </tbody>
             </table>
+            {filteredUsers.length === 0 && (
+              <p className="py-6 text-center text-xs text-ink-muted">
+                No users match your search.
+              </p>
+            )}
           </div>
         </section>
       )}
+
+      <ConfirmDialog
+        open={pendingDeleteRh !== null}
+        title="Delete Rangano Huru unit?"
+        description={
+          pendingDeleteRh
+            ? `Are you sure you want to remove "${pendingDeleteRh.name}"? Ensure member congregations and events linked to this unit have been reassigned or reviewed first.`
+            : ''
+        }
+        confirmLabel="Delete R/H unit"
+        destructive
+        onConfirm={() => {
+          if (pendingDeleteRh) {
+            void onDeleteRh(pendingDeleteRh.id);
+          }
+          setPendingDeleteRh(null);
+        }}
+        onCancel={() => setPendingDeleteRh(null)}
+      />
+
+      <ConfirmDialog
+        open={pendingDeleteCong !== null}
+        title="Delete member congregation?"
+        description={
+          pendingDeleteCong
+            ? `Are you sure you want to remove "${pendingDeleteCong.name}"? Ensure any events or users assigned to this congregation are updated first.`
+            : ''
+        }
+        confirmLabel="Delete congregation"
+        destructive
+        onConfirm={() => {
+          if (pendingDeleteCong) {
+            void onDeleteCongregation(pendingDeleteCong.id);
+          }
+          setPendingDeleteCong(null);
+        }}
+        onCancel={() => setPendingDeleteCong(null)}
+      />
     </div>
   );
 }

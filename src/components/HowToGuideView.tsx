@@ -16,8 +16,11 @@ import {
   Info,
   Lock,
   PlayCircle,
+  Plus,
+  Printer,
   Search,
   Shield,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -120,6 +123,30 @@ const GUIDE_SECTIONS: GuideSectionMeta[] = [
     summary: 'All seven official church organisations, independent hierarchies, unit contacts, linked events, and Coverage Dashboard.',
     keywords:
       'leagues sungano varume madzimai vakomana vasikana chiedza chenyika christian couples league sunday school children ministries coverage dashboard hierarchy units contacts',
+  },
+  {
+    id: 'import-centre',
+    number: '11',
+    title: 'Import Centre & Nhevedzano Builder',
+    summary: 'Uploading PDF/Word/Excel/CSV/TXT files, OCR extraction, duplicate resolution, Import History, and chronological Nhevedzano view.',
+    keywords:
+      'import centre upload pdf docx word excel xlsx xls csv txt ocr scanned duplicate detection preview review history nhevedzano builder public holidays school terms',
+  },
+  {
+    id: 'navigation-tabs',
+    number: '12',
+    title: 'Complete Navigation Tab Guide',
+    summary: 'Every sidebar tab explained in order, including its purpose and who can view or edit it.',
+    keywords:
+      'tabs navigation menu sidebar dashboard master calendar conflict dashboard national programme rangano huru congregations leagues sungano nhevedzano builder import centre notifications reports exports scheduling demo how to use administration',
+  },
+  {
+    id: 'first-admin-setup',
+    number: '13',
+    title: 'First-Time Administrator Setup',
+    summary: 'Step-by-step launch checklist for the initial National Administrator from sign-in to the first Nhevedzano.',
+    keywords:
+      'first administrator owner setup launch register rangano huru sungano congregations assign roles import national programme build first nhevedzano',
   },
 ];
 
@@ -804,6 +831,207 @@ export function HowToGuideView({
           </div>
         );
 
+      case 'import-centre':
+        return (
+          <div className="space-y-5">
+            <StepList
+              items={[
+                {
+                  heading: 'Choose organisational classification & upload files',
+                  detail:
+                    'Open Import Centre, select whether the document belongs to National, Rangano Huru, Sungano / League, Congregation, Public Holidays, or School Terms, then upload up to 5 PDF, Word (.docx), Excel (.xlsx/.xls), CSV, TXT, or scanned image files.',
+                },
+                {
+                  heading: 'Extract & review before importing',
+                  detail:
+                    'Click Extract information to parse dates, event titles, venues, responsible organisations, public holidays, and school terms (preserving Shona names verbatim). Review the editable table, fix any flagged entries, and resolve possible duplicates by skipping, updating, or importing separately.',
+                },
+                {
+                  heading: 'Approve as drafts — never auto-published',
+                  detail:
+                    'Imported records enter your programme as Proposed or Pending approval, create immutable audit logs, and update league coverage receipt automatically where applicable.',
+                },
+                {
+                  heading: 'Inspect chronologically in Nhevedzano Builder',
+                  detail:
+                    'Click View in Nhevedzano after importing to review all events in chronological order with multiple events on the same date preserved, inline conflict warnings, and CSV/.ics/Print exports.',
+                },
+              ]}
+            />
+            <div className="flex flex-wrap gap-2 pt-1">
+              {renderSectionLink('import', 'Open Import Centre')}
+              {renderSectionLink('nhevedzano', 'Open Nhevedzano Builder')}
+            </div>
+          </div>
+        );
+
+      case 'navigation-tabs':
+        return (
+          <div className="space-y-4">
+            <p className="text-sm text-ink-muted leading-relaxed">
+              The sidebar gives quick access to every tool in the planner. On mobile phones and tablets, tap the menu button in the top-left corner to open the same list.
+            </p>
+            <div className="overflow-x-auto border border-line rounded-lg">
+              <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead className="bg-surface-subtle text-[11px] font-semibold text-ink-muted border-b border-line">
+                  <tr>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Tab</th>
+                    <th className="py-2.5 px-4">Purpose</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Access</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line bg-surface">
+                  {[
+                    {
+                      tab: 'Home',
+                      purpose: 'Your welcoming starting point with six clear buttons to upload documents, view programmes, manage church groups, or create your Nhevedzano.',
+                      access: 'All signed-in users',
+                    },
+                    {
+                      tab: 'AI Programme Assistant',
+                      purpose: 'Your digital church programme secretary. Ask in ordinary words to draft your Rangano Huru or Congregation programme, find open dates, check date clashes, or open your Nhevedzano — nothing is saved or published without your approval.',
+                      access: 'All signed-in users (saving drafts: Administrators only)',
+                    },
+                    {
+                      tab: 'National Programme',
+                      purpose: 'Official RCI National dates, sharing links, and saved copies.',
+                      access: 'Read all; edit National Admin only',
+                    },
+                    {
+                      tab: 'Rangano Huru Programme',
+                      purpose: 'Regional annual activities, adding National dates, and sharing with member congregations.',
+                      access: 'Edit National & assigned R/H Admin',
+                    },
+                    {
+                      tab: 'Sungano & Leagues',
+                      purpose: "The 7 church organisations (including Sunday School (Children's Ministries)), their leaders, local groups, activities, and progress.",
+                      access: 'View all; edit within your group',
+                    },
+                    {
+                      tab: 'Congregation Programme',
+                      purpose: 'Local church activities planned alongside National and Rangano Huru dates.',
+                      access: 'Edit National & assigned Congregation Admin',
+                    },
+                    {
+                      tab: 'Upload Documents',
+                      purpose: 'Upload PDF, Word, Excel, CSV, text, or clear photos so you can check and add activities without typing everything by hand.',
+                      access: 'Administrators only',
+                    },
+                    {
+                      tab: 'Date Clashes',
+                      purpose: 'Shows activities sharing the same date, explains that this is not always a problem, and offers free dates if you want to move one.',
+                      access: 'Administrators only',
+                    },
+                    {
+                      tab: 'Annual Nhevedzano',
+                      purpose: 'Combines National, Rangano Huru, Sungano, and Congregation programmes into one clear schedule to preview, print, or save as PDF.',
+                      access: 'All signed-in users',
+                    },
+                    {
+                      tab: 'Help',
+                      purpose: 'This easy-to-follow guide with beginner steps and full reference instructions.',
+                      access: 'Everyone (even before signing in)',
+                    },
+                    {
+                      tab: 'Full Calendar (More tools)',
+                      purpose: 'Month-by-month and full-year calendar view of all church activities.',
+                      access: 'All signed-in users',
+                    },
+                    {
+                      tab: 'Notices & Updates (More tools)',
+                      purpose: 'Messages when church programmes are shared or updated, plus official notices.',
+                      access: 'Read all; post administrators',
+                    },
+                    {
+                      tab: 'Print & Downloads (More tools)',
+                      purpose: 'Print-ready handouts, PDF downloads, Excel (CSV) files, and phone calendar files.',
+                      access: 'All signed-in users',
+                    },
+                    {
+                      tab: 'Practice Demo (More tools)',
+                      purpose: 'Try moving dates safely using sample data from Danda Congregation.',
+                      access: 'Everyone (even before signing in)',
+                    },
+                    {
+                      tab: 'Administration',
+                      purpose: 'Set up church details, Rangano Huru units, congregations, and leader permissions.',
+                      access: 'National Admin (full); R/H Admin (congregations)',
+                    },
+                  ].map((row) => (
+                    <tr key={row.tab}>
+                      <td className="py-2.5 px-4 font-semibold text-navy whitespace-nowrap align-top">
+                        {row.tab}
+                      </td>
+                      <td className="py-2.5 px-4 text-ink-muted leading-relaxed">
+                        {row.purpose}
+                      </td>
+                      <td className="py-2.5 px-4 text-xs text-ink whitespace-nowrap align-top">
+                        {row.access}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+
+      case 'first-admin-setup':
+        return (
+          <div className="space-y-5">
+            <StepList
+              items={[
+                {
+                  heading: 'Sign in with the owner Google account',
+                  detail:
+                    'Click Continue with Google using the verified owner email configured for National Administrator access. Ordinary users always start as General Member / Viewer and cannot elevate themselves.',
+                },
+                {
+                  heading: 'Save organisation details',
+                  detail:
+                    'Open Administration, review the Initial Administrator Readiness Checklist, enter the official organisation name, national leadership body, programme year (2027), motto, and contact email, then click Save configuration.',
+                },
+                {
+                  heading: 'Register Rangano Huru units',
+                  detail:
+                    'In Administration under Rangano Huru units, add each regional unit with its name, optional code, and leader name.',
+                },
+                {
+                  heading: 'Initialise the 7 Leagues & Sungano',
+                  detail:
+                    "Open Leagues & Sungano and click Initialise 7 official leagues once to store Sungano yeVarume, Sungano yeMadzimai, Sungano yeVakomana, Sungano yeVasikana, Chiedza Chenyika, Christian Couples League, and Sunday School (Children's Ministries). Then adjust each league's hierarchy and record its local units.",
+                },
+                {
+                  heading: 'Register member congregations',
+                  detail:
+                    'Return to Administration and add each local congregation under its parent Rangano Huru unit.',
+                },
+                {
+                  heading: 'Assign administrators',
+                  detail:
+                    'Ask each regional or local leader to sign in once with Google. They will appear in Administration under User role & permission management. Choose their role (Rangano Huru Administrator, Congregation Administrator, or additional National Administrator), select their assigned unit, and click Save.',
+                },
+                {
+                  heading: 'Import the National Programme',
+                  detail:
+                    'Open Import Centre, select National (or Public Holidays / School Terms), upload your official documents, review the extracted table carefully, fix any flagged entries or duplicates, and import approved items as drafts.',
+                },
+                {
+                  heading: 'Build and print the first Nhevedzano',
+                  detail:
+                    'Open Nhevedzano Builder to inspect all dates chronologically (multiple events on the same date stay together), resolve any warnings in Conflict Dashboard, publish official versions from National Programme, and export CSV, .ics, or Print / PDF.',
+                },
+              ]}
+            />
+            <div className="flex flex-wrap gap-2 pt-1">
+              {userRole === 'national_admin' && renderSectionLink('admin', 'Open Administration')}
+              {renderSectionLink('leagues', 'Open Leagues & Sungano')}
+              {renderSectionLink('import', 'Open Import Centre')}
+              {renderSectionLink('nhevedzano', 'Open Nhevedzano Builder')}
+            </div>
+          </div>
+        );
+
       default:
         return null;
     }
@@ -817,13 +1045,13 @@ export function HowToGuideView({
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-gold tracking-[0.08em] uppercase">
               <BookOpen className="w-4 h-4" aria-hidden="true" />
-              <span>User Guide &amp; Reference</span>
+              <span>Help &amp; Simple Guides</span>
             </div>
             <h1 className="mt-2 font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-balance">
-              How to Use This App
+              Help
             </h1>
-            <p className="mt-2 text-sm sm:text-base text-white/80 leading-relaxed">
-              Practical, step-by-step instructions covering the National → Rangano Huru → Congregation workflow, intelligent conflict scheduling, reporting, and permissions.
+            <p className="mt-2 text-sm sm:text-base text-white/85 leading-relaxed">
+              Easy step-by-step instructions written in plain English so anyone in the church can plan activities, upload documents, and prepare the annual Nhevedzano.
             </p>
           </div>
 
@@ -834,7 +1062,7 @@ export function HowToGuideView({
               className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-navy bg-gold hover:bg-amber-400 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               <Compass className="w-4 h-4" aria-hidden="true" />
-              <span>Take a Guided Tour</span>
+              <span>Take a Quick Tour</span>
             </button>
             <button
               type="button"
@@ -842,7 +1070,7 @@ export function HowToGuideView({
               className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-white/12 hover:bg-white/20 border border-white/20 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               <PlayCircle className="w-4 h-4" aria-hidden="true" />
-              <span>Scheduling Demo</span>
+              <span>Try Practice Demo</span>
             </button>
             {onExit && (
               <button
@@ -855,6 +1083,107 @@ export function HowToGuideView({
               </button>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Six Quick Beginner Topics */}
+      <section aria-labelledby="quick-help-heading" className="space-y-4">
+        <div>
+          <h2 id="quick-help-heading" className="font-serif text-xl sm:text-2xl font-semibold text-ink">
+            Quick Beginner Guides
+          </h2>
+          <p className="text-sm text-ink-muted mt-0.5">
+            Tap any topic below to jump straight to the steps.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[
+            {
+              icon: Compass,
+              title: 'How to get started',
+              steps: [
+                'Sign in with Google and look at your Home screen.',
+                'Tap the 6-step guide button to walk through planning.',
+                'Everyone can see published church dates safely.',
+              ],
+              target: 'getting-started',
+            },
+            {
+              icon: Upload,
+              title: 'How to upload a programme',
+              steps: [
+                'Open Upload Documents and tap Upload File.',
+                'Pick a PDF, Word, Excel, or clear phone photo.',
+                'Check the dates we read before adding them.',
+              ],
+              target: 'import-centre',
+            },
+            {
+              icon: Plus,
+              title: 'How to add activities',
+              steps: [
+                'Open your Rangano Huru or Congregation programme.',
+                'Tap Add Activity and fill in the name, date, and place.',
+                'Save it anytime — you can edit it later.',
+              ],
+              target: 'congregational-programme',
+            },
+            {
+              icon: AlertTriangle,
+              title: 'How to resolve date clashes',
+              steps: [
+                'Open Date Clashes to see activities sharing a date.',
+                'Different groups can still meet on the same day.',
+                'Pick a suggested free date only if you want to move it.',
+              ],
+              target: 'managing-conflicts',
+            },
+            {
+              icon: Calendar,
+              title: 'How to create a Nhevedzano',
+              steps: [
+                'Open Annual Nhevedzano from the menu.',
+                'Tap GENERATE MY NHEVEDZANO to combine dates.',
+                'Review the full year month by month.',
+              ],
+              target: 'import-centre',
+            },
+            {
+              icon: Printer,
+              title: 'How to print and share programmes',
+              steps: [
+                'Tap Print / Save PDF on your Nhevedzano.',
+                'Choose your printer or "Save as PDF".',
+                'Use Share link inside a programme to send it to members.',
+              ],
+              target: 'reports-distribution',
+            },
+          ].map((card) => {
+            const Icon = card.icon;
+            return (
+              <button
+                key={card.title}
+                type="button"
+                onClick={() => jumpToSection(card.target)}
+                className="text-left bg-surface border border-line hover:border-navy/40 rounded-xl p-5 space-y-3 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-navy-tint text-navy flex items-center justify-center shrink-0">
+                    <Icon className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <h3 className="text-base font-semibold text-ink leading-snug">
+                    {card.title}
+                  </h3>
+                </div>
+                <ol className="space-y-1.5 text-sm text-ink-muted list-decimal pl-5">
+                  {card.steps.map((st, idx) => (
+                    <li key={idx}>{st}</li>
+                  ))}
+                </ol>
+              </button>
+            );
+          })}
         </div>
       </section>
 

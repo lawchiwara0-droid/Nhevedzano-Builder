@@ -1,6 +1,7 @@
 import {
   AuditLog,
   Congregation,
+  EVENT_SOURCE_LABELS,
   FLEXIBILITY_LABELS,
   FULL_MONTH_NAMES,
   LEVEL_LABELS,
@@ -49,8 +50,22 @@ export function PrintReportSheet({
         ? events.filter((e) => e.level === 'rh')
         : reportType === 'congregation'
           ? events.filter((e) => e.level === 'congregation')
-          : events
+          : reportType === 'nhevedzano'
+            ? events.filter(
+                (e) => e.status !== 'Cancelled' && e.startDate.startsWith(`${year}-`)
+              )
+            : events
   );
+
+  const nhevedzanoMonths = new Map<string, ProgrammeEvent[]>();
+  if (reportType === 'nhevedzano') {
+    for (const evt of filteredEvents) {
+      const mKey = evt.startDate.slice(5, 7);
+      const list = nhevedzanoMonths.get(mKey) || [];
+      list.push(evt);
+      nhevedzanoMonths.set(mKey, list);
+    }
+  }
 
   return (
     <div className="print-only font-sans text-black">
@@ -107,6 +122,50 @@ export function PrintReportSheet({
             </li>
           ))}
         </ul>
+      ) : reportType === 'nhevedzano' ? (
+        <div className="mt-5 space-y-5">
+          {Array.from(nhevedzanoMonths.entries())
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([mKey, monthEvents]) => {
+              const mIdx = Math.max(0, Math.min(11, Number(mKey) - 1));
+              return (
+                <section key={mKey}>
+                  <h2 className="font-serif text-base font-semibold border-b border-neutral-400 pb-1">
+                    {FULL_MONTH_NAMES[mIdx]} {year} ({monthEvents.length})
+                  </h2>
+                  <table className="w-full mt-1.5 border-collapse text-[11px]">
+                    <tbody>
+                      {monthEvents.map((e) => (
+                        <tr key={e.id} className="border-b border-neutral-200 align-top">
+                          <td className="py-1.5 pr-3 font-mono whitespace-nowrap w-32">
+                            {formatDateRange(e.startDate, e.endDate)}
+                          </td>
+                          <td className="py-1.5 pr-3">
+                            <strong>{e.title}</strong>
+                            {e.venue ? ` · ${e.venue}` : ''}
+                            {e.organisingBody ? ` · ${e.organisingBody}` : ''}
+                            {e.leagueName ? ` · ${e.leagueName}` : ''}
+                          </td>
+                          <td className="py-1.5 pr-3 whitespace-nowrap text-neutral-700">
+                            {LEVEL_LABELS[e.level]}
+                            {e.sourceType && e.sourceType !== 'manual'
+                              ? ` (${EVENT_SOURCE_LABELS[e.sourceType]})`
+                              : ''}
+                          </td>
+                          <td className="py-1.5 whitespace-nowrap text-right">{e.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              );
+            })}
+          {nhevedzanoMonths.size === 0 && (
+            <p className="text-xs text-neutral-600 mt-4">
+              No active events scheduled for {year}.
+            </p>
+          )}
+        </div>
       ) : (
         <table className="w-full mt-5 border-collapse text-[11px]">
           <thead>

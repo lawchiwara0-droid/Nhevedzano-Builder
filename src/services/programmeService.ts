@@ -13,7 +13,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError } from '../firebase';
+import { auth, db, handleFirestoreError } from '../firebase';
 import {
   Announcement,
   AuditLog,
@@ -21,6 +21,11 @@ import {
   Congregation,
   ConflictResolution,
   EventDraftInput,
+  ExtractedEventDraft,
+  ImportBatch,
+  ImportBatchItem,
+  ImportBatchStatus,
+  ImportSourceClassification,
   League,
   LeagueCoverage,
   LeagueUnit,
@@ -33,6 +38,7 @@ import {
   ProgrammeVersion,
   ProgrammeVersionItem,
   RanganoHuru,
+  SchedulingFlexibility,
   UserProfile,
   UserRole,
 } from '../types/programme';
@@ -133,18 +139,43 @@ export async function listAllUsers(): Promise<UserProfile[]> {
 }
 
 export async function updateUserRole(
+  actor: UserProfile,
   targetUid: string,
   updates: { role: UserRole; rhId: string; congregationId: string; displayName: string }
 ): Promise<void> {
   const path = `users/${targetUid}`;
+  const cleanRhId =
+    updates.role === 'rh_admin' || updates.role === 'congregation_admin'
+      ? updates.rhId
+      : '';
+  const cleanCongId =
+    updates.role === 'congregation_admin' ? updates.congregationId : '';
+  const logId = makeSafeId('log');
+  const batch = writeBatch(db);
   try {
-    await updateDoc(doc(db, 'users', targetUid), {
+    batch.update(doc(db, 'users', targetUid), {
       role: updates.role,
-      rhId: updates.role === 'national_admin' || updates.role === 'member' ? updates.rhId : updates.rhId,
-      congregationId: updates.role === 'congregation_admin' ? updates.congregationId : updates.congregationId,
+      rhId: cleanRhId,
+      congregationId: cleanCongId,
       displayName: updates.displayName.slice(0, 160),
       updatedAt: serverTimestamp(),
     });
+    batch.set(doc(db, 'auditLogs', logId), {
+      level: 'national',
+      rhId: '',
+      congregationId: '',
+      eventId: targetUid,
+      eventTitle: `Role: ${updates.displayName.trim().slice(0, 160) || targetUid}`,
+      action: 'updated',
+      summary: `Updated role for ${updates.displayName.trim().slice(0, 120) || targetUid} to ${updates.role}.`,
+      previousStatus: '',
+      newStatus: updates.role,
+      actorUid: actor.uid,
+      actorName: actor.displayName.slice(0, 160),
+      actorRole: actor.role,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -411,7 +442,7 @@ export async function loadScopedEvents(profile: UserProfile): Promise<ProgrammeE
 export async function createProgrammeEvent(
   actor: UserProfile,
   draft: EventDraftInput,
-  action: 'created' | 'inherited' = 'created'
+  action: 'created' | 'inherited' | 'imported' = 'created'
 ): Promise<string> {
   const id = makeSafeId('evt');
   const logId = makeSafeId('log');
@@ -444,6 +475,9 @@ export async function createProgrammeEvent(
       leagueId: (draft.leagueId || '').slice(0, 128),
       leagueName: (draft.leagueName || '').slice(0, 160),
       leagueUnitId: (draft.leagueUnitId || '').slice(0, 128),
+      sourceType: draft.sourceType || 'manual',
+      sourceLabel: (draft.sourceLabel || '').slice(0, 160),
+      importBatchId: (draft.importBatchId || '').slice(0, 128),
       version: 1,
       createdByUid: actor.uid,
       updatedByUid: actor.uid,
@@ -533,6 +567,9 @@ export async function updateProgrammeEvent(
       leagueId: (draft.leagueId || '').slice(0, 128),
       leagueName: (draft.leagueName || '').slice(0, 160),
       leagueUnitId: (draft.leagueUnitId || '').slice(0, 128),
+      sourceType: draft.sourceType || existingEvent.sourceType || 'manual',
+      sourceLabel: (draft.sourceLabel ?? existingEvent.sourceLabel ?? '').slice(0, 160),
+      importBatchId: (draft.importBatchId ?? existingEvent.importBatchId ?? '').slice(0, 128),
       version: (existingEvent.version || 1) + 1,
       updatedByUid: actor.uid,
       updatedAt: serverTimestamp(),
@@ -1374,4 +1411,501 @@ export async function saveLeagueCoverage(
     handleFirestoreError(error, OperationType.WRITE, `leagueCoverage/${id}`);
   }
 }
+
+// -----------------------------------------------------------------------------
+// Import Centre (Batches, Review Items, Commit Approved Imports & Downloads)
+// -----------------------------------------------------------------------------
+export async function listImportBatches(profile: UserProfile): Promise<ImportBatch[]> {
+  if (profile.role === 'member') return [];
+  try {
+    const colRef = collection(db, 'importBatches');
+    let q;
+    if (profile.role === 'national_admin') {
+      q = query(colRef, limit(100));
+    } else if (profile.role === 'rh_admin' && profile.rhId) {
+      q = query(colRef, where('rhId', '==', profile.rhId), limit(100));
+    } else if (profile.role === 'congregation_admin' && profile.congregationId) {
+      q = query(colRef, where('congregationId', '==', profile.congregationId), limit(100));
+    } else {
+      q = query(colRef, where('uploadedByUid', '==', profile.uid), limit(50));
+    }
+    const snap = await getDocs(q);
+    return mapDocList<ImportBatch>(snap).sort((a, b) => {
+      const ta = (a.createdAt as { seconds?: number })?.seconds || 0;
+      const tb = (b.createdAt as { seconds?: number })?.seconds || 0;
+      return tb - ta;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'importBatches');
+  }
+}
+
+export async function loadImportBatchItems(batchId: string): Promise<ImportBatchItem[]> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'importBatches', batchId, 'items'), limit(250))
+    );
+    return mapDocList<ImportBatchItem>(snap).sort((a, b) =>
+      (a.startDate || '9999-99-99').localeCompare(b.startDate || '9999-99-99')
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `importBatches/${batchId}/items`);
+  }
+}
+
+export async function createImportBatchWithItems(
+  actor: UserProfile,
+  meta: {
+    originalFilename: string;
+    fileId: string;
+    mimeType: string;
+    sizeBytes: number;
+    extractionMethod: 'ocr_multimodal' | 'structured_text';
+    sourceClassification: ImportSourceClassification;
+    sourceOrganisation: string;
+    targetLevel: ProgrammeLevel;
+    rhId: string;
+    congregationId: string;
+    leagueId: string;
+    programmeYear: number;
+    documentNotes: string;
+    rows: ExtractedEventDraft[];
+  }
+): Promise<string> {
+  const batchId = makeSafeId('imp');
+  const needsReviewCount = meta.rows.filter(
+    (r) => r.flags.length > 0 || r.confidence === 'low' || r.duplicateScore > 0
+  ).length;
+
+  try {
+    await setDoc(doc(db, 'importBatches', batchId), {
+      originalFilename: meta.originalFilename.slice(0, 255),
+      fileId: meta.fileId.slice(0, 128),
+      mimeType: meta.mimeType.slice(0, 120),
+      sizeBytes: Math.max(0, Math.min(20000000, Math.round(meta.sizeBytes || 0))),
+      extractionMethod: meta.extractionMethod,
+      sourceClassification: meta.sourceClassification,
+      sourceOrganisation: (meta.sourceOrganisation || '').slice(0, 160),
+      targetLevel: meta.targetLevel,
+      rhId: meta.targetLevel === 'national' ? '' : meta.rhId,
+      congregationId: meta.targetLevel === 'congregation' ? meta.congregationId : '',
+      leagueId: (meta.leagueId || '').slice(0, 128),
+      programmeYear: meta.programmeYear,
+      totalExtracted: meta.rows.length,
+      approvedCount: 0,
+      rejectedCount: 0,
+      needsReviewCount,
+      skippedDuplicatesCount: 0,
+      updatedExistingCount: 0,
+      documentNotes: (meta.documentNotes || '').slice(0, 500),
+      status: meta.rows.length > 0 ? 'in_review' : 'extracted',
+      uploadedByUid: actor.uid,
+      uploadedByName: actor.displayName.slice(0, 160),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // Save extracted items in bounded write batches (keep well under Firestore 500 ops limit)
+    for (let i = 0; i < meta.rows.length; i += 200) {
+      const slice = meta.rows.slice(i, i + 200);
+      const wb = writeBatch(db);
+      slice.forEach((row) => {
+        const itemId = makeSafeId('impi');
+        wb.set(doc(db, 'importBatches', batchId, 'items', itemId), {
+          title: row.title.slice(0, 200),
+          description: row.description.slice(0, 2000),
+          startDate: row.startDate.slice(0, 10),
+          endDate: row.endDate.slice(0, 10),
+          startTime: row.startTime.slice(0, 10),
+          endTime: row.endTime.slice(0, 10),
+          venue: row.venue.slice(0, 250),
+          responsibleOrganisation: row.responsibleOrganisation.slice(0, 200),
+          category: row.category.slice(0, 100),
+          sourceLabel: row.sourceLabel.slice(0, 160),
+          sourceType: row.sourceType,
+          confidence: row.confidence,
+          flags: row.flags.join('; ').slice(0, 500),
+          reviewStatus: row.reviewStatus,
+          duplicateAction: row.duplicateAction,
+          matchedEventId: row.matchedEventId.slice(0, 128),
+          importedEventId: '',
+          rawExcerpt: row.rawExcerpt.slice(0, 500),
+        });
+      });
+      await wb.commit();
+    }
+
+    return batchId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `importBatches/${batchId}`);
+  }
+}
+
+export async function commitApprovedImports(params: {
+  actor: UserProfile;
+  batchId: string;
+  originalFilename: string;
+  sourceClassification: ImportSourceClassification;
+  targetLevel: ProgrammeLevel;
+  rhId: string;
+  congregationId: string;
+  leagueId: string;
+  programmeYear: number;
+  defaultFlexibility: SchedulingFlexibility;
+  rows: ExtractedEventDraft[];
+  existingEvents: ProgrammeEvent[];
+  initialEventStatus: 'Proposed' | 'Pending approval';
+}): Promise<{
+  createdCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  rejectedCount: number;
+}> {
+  const {
+    actor,
+    batchId,
+    originalFilename,
+    sourceClassification,
+    targetLevel,
+    rhId,
+    congregationId,
+    leagueId,
+    programmeYear,
+    defaultFlexibility,
+    rows,
+    existingEvents,
+    initialEventStatus,
+  } = params;
+
+  const existingMap = new Map(existingEvents.map((e) => [e.id, e]));
+  let createdCount = 0;
+  let updatedCount = 0;
+  let skippedCount = 0;
+  let rejectedCount = 0;
+  const touchedLeagueIds = new Set<string>();
+  if (leagueId) touchedLeagueIds.add(leagueId);
+
+  try {
+    // Load existing subcollection items so we can mirror final review states
+    const itemSnap = await getDocs(
+      query(collection(db, 'importBatches', batchId, 'items'), limit(250))
+    );
+    const existingItemIds = itemSnap.docs.map((d) => d.id);
+
+    const effectiveRhId = targetLevel === 'national' ? '' : rhId;
+    const effectiveCongId = targetLevel === 'congregation' ? congregationId : '';
+
+    // Process approved rows one-by-one or in small atomic batches (never auto-publish!)
+    for (let idx = 0; idx < rows.length; idx++) {
+      const row = rows[idx];
+      const itemId = existingItemIds[idx] || makeSafeId('impi');
+      const itemRef = doc(db, 'importBatches', batchId, 'items', itemId);
+
+      if (row.reviewStatus === 'rejected') {
+        rejectedCount++;
+        await setDoc(itemRef, {
+          title: row.title.slice(0, 200),
+          description: row.description.slice(0, 2000),
+          startDate: row.startDate.slice(0, 10),
+          endDate: row.endDate.slice(0, 10),
+          startTime: row.startTime.slice(0, 10),
+          endTime: row.endTime.slice(0, 10),
+          venue: row.venue.slice(0, 250),
+          responsibleOrganisation: row.responsibleOrganisation.slice(0, 200),
+          category: row.category.slice(0, 100),
+          sourceLabel: row.sourceLabel.slice(0, 160),
+          sourceType: row.sourceType,
+          confidence: row.confidence,
+          flags: row.flags.join('; ').slice(0, 500),
+          reviewStatus: 'rejected',
+          duplicateAction: row.duplicateAction,
+          matchedEventId: row.matchedEventId.slice(0, 128),
+          importedEventId: '',
+          rawExcerpt: row.rawExcerpt.slice(0, 500),
+        });
+        continue;
+      }
+
+      if (!row.selected || row.duplicateAction === 'skip' || row.reviewStatus === 'skipped') {
+        if (row.duplicateAction === 'skip') skippedCount++;
+        await setDoc(itemRef, {
+          title: row.title.slice(0, 200),
+          description: row.description.slice(0, 2000),
+          startDate: row.startDate.slice(0, 10),
+          endDate: row.endDate.slice(0, 10),
+          startTime: row.startTime.slice(0, 10),
+          endTime: row.endTime.slice(0, 10),
+          venue: row.venue.slice(0, 250),
+          responsibleOrganisation: row.responsibleOrganisation.slice(0, 200),
+          category: row.category.slice(0, 100),
+          sourceLabel: row.sourceLabel.slice(0, 160),
+          sourceType: row.sourceType,
+          confidence: row.confidence,
+          flags: row.flags.join('; ').slice(0, 500),
+          reviewStatus: row.duplicateAction === 'skip' ? 'skipped' : 'pending',
+          duplicateAction: row.duplicateAction,
+          matchedEventId: row.matchedEventId.slice(0, 128),
+          importedEventId: '',
+          rawExcerpt: row.rawExcerpt.slice(0, 500),
+        });
+        continue;
+      }
+
+      const rowLeagueId = (row.leagueId || leagueId || '').slice(0, 128);
+      const rowLeagueName = (row.leagueName || '').slice(0, 160);
+      if (rowLeagueId) touchedLeagueIds.add(rowLeagueId);
+
+      // Update existing record only when user explicitly selected 'update'
+      if (row.duplicateAction === 'update' && row.matchedEventId) {
+        const target = existingMap.get(row.matchedEventId);
+        const canUpdateTarget =
+          target &&
+          (actor.role === 'national_admin' ||
+            (target.level === 'rh' && actor.role === 'rh_admin' && target.rhId === actor.rhId) ||
+            (target.level === 'congregation' &&
+              actor.role === 'congregation_admin' &&
+              target.congregationId === actor.congregationId)) &&
+          !(actor.role !== 'national_admin' && (target.status === 'Completed' || target.status === 'Cancelled'));
+
+        if (target && canUpdateTarget) {
+          const wb = writeBatch(db);
+          wb.update(doc(db, 'events', target.id), {
+            title: row.title.trim().slice(0, 200),
+            description: (row.description || target.description || '').trim().slice(0, 2000),
+            organisingBody: (row.responsibleOrganisation || target.organisingBody || '')
+              .trim()
+              .slice(0, 200),
+            category: (row.category || target.category || 'Other').trim().slice(0, 100),
+            venue: (row.venue || target.venue || '').trim().slice(0, 250),
+            startDate: row.startDate,
+            endDate: row.endDate && row.endDate >= row.startDate ? row.endDate : row.startDate,
+            startTime: (row.startTime || target.startTime || '').slice(0, 10),
+            endTime: (row.endTime || target.endTime || '').slice(0, 10),
+            leagueId: rowLeagueId || target.leagueId || '',
+            leagueName: rowLeagueName || target.leagueName || '',
+            sourceType: row.sourceType || sourceClassification,
+            sourceLabel: (row.sourceLabel || originalFilename).slice(0, 160),
+            importBatchId: batchId,
+            version: (target.version || 1) + 1,
+            updatedByUid: actor.uid,
+            updatedAt: serverTimestamp(),
+          });
+          wb.set(doc(db, 'auditLogs', makeSafeId('log')), {
+            level: target.level,
+            rhId: target.rhId,
+            congregationId: target.congregationId,
+            eventId: target.id,
+            eventTitle: row.title.trim().slice(0, 200),
+            action: 'imported',
+            summary: `Updated existing event "${row.title.trim()}" via Import Centre (${originalFilename}).`,
+            previousStatus: target.status,
+            newStatus: target.status,
+            actorUid: actor.uid,
+            actorName: actor.displayName.slice(0, 160),
+            actorRole: actor.role,
+            createdAt: serverTimestamp(),
+          });
+          wb.set(itemRef, {
+            title: row.title.slice(0, 200),
+            description: row.description.slice(0, 2000),
+            startDate: row.startDate.slice(0, 10),
+            endDate: row.endDate.slice(0, 10),
+            startTime: row.startTime.slice(0, 10),
+            endTime: row.endTime.slice(0, 10),
+            venue: row.venue.slice(0, 250),
+            responsibleOrganisation: row.responsibleOrganisation.slice(0, 200),
+            category: row.category.slice(0, 100),
+            sourceLabel: row.sourceLabel.slice(0, 160),
+            sourceType: row.sourceType,
+            confidence: row.confidence,
+            flags: row.flags.join('; ').slice(0, 500),
+            reviewStatus: 'approved',
+            duplicateAction: 'update',
+            matchedEventId: target.id,
+            importedEventId: target.id,
+            rawExcerpt: row.rawExcerpt.slice(0, 500),
+          });
+          await wb.commit();
+          updatedCount++;
+          continue;
+        }
+      }
+
+      // Create new non-published event (strictly Proposed or Pending approval)
+      const evtId = makeSafeId('evt');
+      const wb = writeBatch(db);
+      const flexibility: SchedulingFlexibility =
+        row.isPublicHoliday || row.isSchoolTerm ? 'fixed' : defaultFlexibility;
+
+      wb.set(doc(db, 'events', evtId), {
+        title: row.title.trim().slice(0, 200),
+        description: row.description.trim().slice(0, 2000),
+        level: targetLevel,
+        rhId: effectiveRhId,
+        congregationId: effectiveCongId,
+        organisingBody: row.responsibleOrganisation.trim().slice(0, 200),
+        responsiblePerson: '',
+        category: row.isPublicHoliday || row.isSchoolTerm
+          ? 'Community & Special Day'
+          : (row.category || 'Other').trim().slice(0, 100),
+        targetParticipants: '',
+        preparationRequirements: '',
+        notes: row.rawExcerpt ? `Imported from ${originalFilename}. Excerpt: ${row.rawExcerpt}`.slice(0, 1500) : `Imported from ${originalFilename}.`.slice(0, 1500),
+        venue: row.venue.trim().slice(0, 250),
+        startDate: row.startDate,
+        endDate: row.endDate && row.endDate >= row.startDate ? row.endDate : row.startDate,
+        startTime: (row.startTime || '').slice(0, 10),
+        endTime: (row.endTime || '').slice(0, 10),
+        status: initialEventStatus,
+        flexibility,
+        parentEventId: '',
+        parentEventLevel: '',
+        parentEventTitle: '',
+        isInherited: false,
+        leagueId: rowLeagueId,
+        leagueName: rowLeagueName,
+        leagueUnitId: '',
+        sourceType: row.isPublicHoliday
+          ? 'public_holiday'
+          : row.isSchoolTerm
+            ? 'school_term'
+            : row.sourceType || sourceClassification,
+        sourceLabel: (row.sourceLabel || originalFilename).slice(0, 160),
+        importBatchId: batchId,
+        version: 1,
+        createdByUid: actor.uid,
+        updatedByUid: actor.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      wb.set(doc(db, 'auditLogs', makeSafeId('log')), {
+        level: targetLevel,
+        rhId: effectiveRhId,
+        congregationId: effectiveCongId,
+        eventId: evtId,
+        eventTitle: row.title.trim().slice(0, 200),
+        action: 'imported',
+        summary: `Imported "${row.title.trim()}" (${row.startDate}) from ${originalFilename} as ${initialEventStatus}.`,
+        previousStatus: '',
+        newStatus: initialEventStatus,
+        actorUid: actor.uid,
+        actorName: actor.displayName.slice(0, 160),
+        actorRole: actor.role,
+        createdAt: serverTimestamp(),
+      });
+
+      wb.set(itemRef, {
+        title: row.title.slice(0, 200),
+        description: row.description.slice(0, 2000),
+        startDate: row.startDate.slice(0, 10),
+        endDate: row.endDate.slice(0, 10),
+        startTime: row.startTime.slice(0, 10),
+        endTime: row.endTime.slice(0, 10),
+        venue: row.venue.slice(0, 250),
+        responsibleOrganisation: row.responsibleOrganisation.slice(0, 200),
+        category: row.category.slice(0, 100),
+        sourceLabel: row.sourceLabel.slice(0, 160),
+        sourceType: row.sourceType,
+        confidence: row.confidence,
+        flags: row.flags.join('; ').slice(0, 500),
+        reviewStatus: 'approved',
+        duplicateAction: row.duplicateAction === 'none' ? 'none' : 'create_new',
+        matchedEventId: row.matchedEventId.slice(0, 128),
+        importedEventId: evtId,
+        rawExcerpt: row.rawExcerpt.slice(0, 500),
+      });
+
+      await wb.commit();
+      createdCount++;
+    }
+
+    // Automatically mark league programme as received in coverage when RH scope is known
+    if (effectiveRhId && (actor.role === 'national_admin' || actor.role === 'rh_admin')) {
+      for (const lid of touchedLeagueIds) {
+        if (!lid) continue;
+        const covId = `${lid}__${effectiveRhId}__${programmeYear}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const covRef = doc(db, 'leagueCoverage', covId);
+        const existingCov = await getDoc(covRef);
+        if (existingCov.exists()) {
+          await updateDoc(covRef, {
+            receivedProgramme: true,
+            updatedByUid: actor.uid,
+            updatedByName: actor.displayName.slice(0, 160),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(covRef, {
+            leagueId: lid,
+            rhId: effectiveRhId,
+            programmeYear,
+            receivedProgramme: true,
+            submittedProgramme: false,
+            completedPlanning: false,
+            notes: `Updated automatically after import of ${originalFilename}.`.slice(0, 500),
+            updatedByUid: actor.uid,
+            updatedByName: actor.displayName.slice(0, 160),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    }
+
+    const totalApproved = createdCount + updatedCount;
+    const finalStatus: ImportBatchStatus =
+      totalApproved === 0 && rejectedCount === rows.length && rows.length > 0
+        ? 'rejected'
+        : totalApproved > 0 && totalApproved + rejectedCount + skippedCount >= rows.length
+          ? 'imported'
+          : totalApproved > 0
+            ? 'partially_imported'
+            : 'in_review';
+
+    await updateDoc(doc(db, 'importBatches', batchId), {
+      approvedCount: totalApproved,
+      rejectedCount,
+      needsReviewCount: Math.max(0, rows.length - totalApproved - rejectedCount - skippedCount),
+      skippedDuplicatesCount: skippedCount,
+      updatedExistingCount: updatedCount,
+      status: finalStatus,
+      updatedAt: serverTimestamp(),
+    });
+
+    return { createdCount, updatedCount, skippedCount, rejectedCount };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `importBatches/${batchId}`);
+  }
+}
+
+export async function downloadImportReferenceFile(
+  fileId: string,
+  originalFilename: string
+): Promise<void> {
+  const user = auth?.currentUser;
+  if (!user) throw new Error('You must be signed in to download reference files.');
+  const token = await user.getIdToken();
+  const resp = await fetch(`/api/import/files/${encodeURIComponent(fileId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!resp.ok) {
+    let msg = 'Could not download original reference file.';
+    try {
+      const json = (await resp.json()) as { error?: string };
+      if (json.error) msg = json.error;
+    } catch {
+      // ignore
+    }
+    throw new Error(msg);
+  }
+  const blob = await resp.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = originalFilename || 'reference-document';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 

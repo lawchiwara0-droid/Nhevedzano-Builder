@@ -69,11 +69,10 @@ export function AuthGate({ connectionStatus, onOpenDemo, onOpenGuide }: AuthGate
             <span>Annual Programme Governance · 2027</span>
           </div>
           <h1 className="mt-6 font-serif text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight leading-[1.1] text-balance">
-            RCI Congregational Annual Programme Planner
+            2027 Church Programme Planner
           </h1>
-          <p className="mt-5 text-sm sm:text-base text-white/80 leading-relaxed max-w-md">
-            Unified planning system coordinating the annual church calendar across RCI
-            National Leadership, Rangano Huru units, and Local Congregations.
+          <p className="mt-5 text-sm sm:text-base text-white/85 leading-relaxed max-w-md">
+            Plan church activities, coordinate programmes, and prepare your congregation&apos;s annual Nhevedzano — all in one easy place.
           </p>
         </div>
 
@@ -108,11 +107,10 @@ export function AuthGate({ connectionStatus, onOpenDemo, onOpenGuide }: AuthGate
       <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-16">
         <div className="w-full max-w-md bg-surface border border-line rounded-xl p-8 sm:p-10 shadow-xs">
           <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
-            Sign in to workspace
+            Welcome — please sign in
           </h2>
           <p className="mt-2 text-sm text-ink-muted leading-relaxed">
-            Use your Google account to access published programmes and role-based planning
-            tools. All records are securely stored in Cloud Firestore.
+            Tap the button below to sign in with your Google account and open your church programme.
           </p>
 
           {connectionStatus === 'offline' && (
@@ -169,7 +167,7 @@ export function AuthGate({ connectionStatus, onOpenDemo, onOpenGuide }: AuthGate
               className="mt-3 w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-navy bg-gold-tint border border-gold-border hover:bg-amber-100 rounded-lg transition-colors cursor-pointer"
             >
               <Play className="w-4 h-4 text-gold-deep" aria-hidden="true" />
-              <span>Run Scheduling Demo (Sample Data)</span>
+              <span>Try Practice Demo (Sample Data)</span>
             </button>
           )}
 
@@ -180,7 +178,7 @@ export function AuthGate({ connectionStatus, onOpenDemo, onOpenGuide }: AuthGate
               className="mt-2.5 w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-ink bg-surface border border-line-strong hover:bg-surface-subtle rounded-lg transition-colors cursor-pointer"
             >
               <BookOpen className="w-4 h-4 text-navy" aria-hidden="true" />
-              <span>How to Use This App</span>
+              <span>Help</span>
             </button>
           )}
 

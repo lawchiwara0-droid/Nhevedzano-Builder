@@ -11,6 +11,7 @@ import {
 import {
   Congregation,
   ConflictItem,
+  EVENT_SOURCE_LABELS,
   FLEXIBILITY_LABELS,
   LEVEL_LABELS,
   ProgrammeEvent,
@@ -180,6 +181,15 @@ export function EventDetailModal({
               <div>
                 <dt className="text-xs text-ink-muted">League / organisation</dt>
                 <dd className="font-medium text-navy mt-0.5">{event.leagueName}</dd>
+              </div>
+            )}
+            {event.sourceType && event.sourceType !== 'manual' && (
+              <div>
+                <dt className="text-xs text-ink-muted">Source classification</dt>
+                <dd className="font-medium text-ink mt-0.5">
+                  {EVENT_SOURCE_LABELS[event.sourceType]}
+                  {event.sourceLabel ? ` · ${event.sourceLabel}` : ''}
+                </dd>
               </div>
             )}
             <div>

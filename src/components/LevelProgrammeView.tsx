@@ -242,29 +242,29 @@ export function LevelProgrammeView({
           <button
             type="button"
             onClick={() => setShowVersions((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-ink bg-surface border border-line-strong hover:bg-surface-subtle rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-ink bg-surface border border-line-strong hover:bg-surface-subtle rounded-lg cursor-pointer"
           >
-            <History className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Versions ({scopedVersions.length})</span>
+            <History className="w-4 h-4" aria-hidden="true" />
+            <span>Saved copies ({scopedVersions.length})</span>
           </button>
           {canPublishNow && (
             <button
               type="button"
               onClick={() => setShowPublishBar((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-navy bg-gold hover:bg-amber-400 rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-navy bg-gold hover:bg-amber-400 rounded-lg cursor-pointer"
             >
-              <Send className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Publish programme</span>
+              <Send className="w-4 h-4" aria-hidden="true" />
+              <span>Submit &amp; Share</span>
             </button>
           )}
           {canWrite && (
             <button
               type="button"
               onClick={() => onCreateEvent(level, selectedRhId, selectedCongId)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-navy hover:bg-navy-deep rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-navy hover:bg-navy-deep rounded-lg cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Add event</span>
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Add Activity</span>
             </button>
           )}
         </div>
@@ -426,10 +426,10 @@ export function LevelProgrammeView({
         <section className="bg-navy-tint/60 border border-navy/20 rounded-xl p-4 sm:p-5 space-y-3">
           <div>
             <h2 className="text-sm font-semibold text-navy">
-              Available published upper-level events to incorporate
+              Dates shared by higher church programmes that you can add
             </h2>
-            <p className="text-xs text-ink-muted mt-0.5">
-              Adopting an event creates an independent linked copy in your programme so upper-level updates never overwrite your local notes or arrangements.
+            <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+              Adding an activity copies it into your programme so you can keep your own notes without changing the upper-level programme.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -442,17 +442,17 @@ export function LevelProgrammeView({
                   <div className="text-[11px] font-semibold text-ink-muted">
                     {LEVEL_LABELS[evt.level]} · {formatDateRange(evt.startDate, evt.endDate)}
                   </div>
-                  <div className="text-xs font-semibold text-ink truncate mt-0.5">
+                  <div className="text-xs sm:text-sm font-semibold text-ink truncate mt-0.5">
                     {evt.title}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onIncorporateEvent(evt, level)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-navy bg-gold-tint border border-gold-border hover:bg-amber-100 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-navy bg-gold-tint border border-gold-border hover:bg-amber-100 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Incorporate</span>
+                  <span>Add to My Programme</span>
                 </button>
               </div>
             ))}
@@ -584,10 +584,10 @@ export function LevelProgrammeView({
               <button
                 type="button"
                 onClick={() => onCreateEvent(level, selectedRhId, selectedCongId)}
-                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-navy hover:bg-navy-deep rounded-lg cursor-pointer"
+                className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-navy hover:bg-navy-deep rounded-lg cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Add first event</span>
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>Add First Activity</span>
               </button>
             )}
           </div>

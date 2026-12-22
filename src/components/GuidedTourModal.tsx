@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   PlayCircle,
   Settings,
+  Upload,
   X,
 } from 'lucide-react';
 import { NavSection } from '../types/programme';
@@ -40,17 +41,17 @@ interface TourStep {
 const TOUR_STEPS: TourStep[] = [
   {
     key: 'dashboard',
-    title: 'Welcome to Your Programme Dashboard',
-    subtitle: 'Overview across every organisational level',
+    title: 'Welcome to Your Home Screen',
+    subtitle: 'Simple buttons to start planning',
     description:
-      'The Dashboard gives you an immediate summary of National, Rangano Huru, and Congregational events, plus pending scheduling conflicts, important announcements, and recent updates.',
+      'Your Home screen gives you six clear buttons for everyday church planning, a gentle reminder if any dates are shared, and a look at what is coming up next.',
     highlights: [
-      'Click any summary count card to jump straight to that level.',
-      'Check the amber alert banner whenever unresolved conflicts appear.',
-      'Review upcoming events across all three authority tiers at a glance.',
+      'Tap Start Step-by-Step Guide to prepare your programme in 6 easy steps.',
+      'Only options you have permission to use are shown.',
+      'Tap Help anytime in the menu if you get stuck.',
     ],
     section: 'dashboard',
-    sectionLabel: 'Open Dashboard',
+    sectionLabel: 'Open Home',
     icon: LayoutDashboard,
   },
   {
@@ -99,18 +100,33 @@ const TOUR_STEPS: TourStep[] = [
     icon: Layers,
   },
   {
-    key: 'conflicts',
-    title: 'Intelligent Scheduling & Conflict Dashboard',
-    subtitle: 'Automated detection, human approval required',
+    key: 'import',
+    title: 'Upload Documents & Annual Nhevedzano',
+    subtitle: 'Bring in existing files and build your yearly schedule',
     description:
-      'Whenever a National or Rangano Huru date overlaps a lower-level activity, the Conflict Dashboard flags it automatically and ranks conflict-free alternative dates within ±84 days.',
+      'Already have a church programme saved on your phone or computer? Upload it under Upload Documents, check the dates we read, and combine everything inside Annual Nhevedzano.',
     highlights: [
-      'The planner never automatically moves an event without administrator approval.',
-      'Mark events as Fixed, Preferred date, or Flexible to guide conflict priority.',
-      'Fixed events require explicit authorisation before rescheduling.',
+      'Shona names are kept exactly as written in your document.',
+      'Uploaded files are never published until you check and approve them.',
+      'Tap GENERATE MY NHEVEDZANO to preview, print, or save a PDF.',
+    ],
+    section: 'import',
+    sectionLabel: 'Open Upload Documents',
+    icon: Upload,
+  },
+  {
+    key: 'conflicts',
+    title: 'Checking Possible Date Clashes',
+    subtitle: 'Nothing is ever moved automatically',
+    description:
+      'When two church events fall on the same day, Date Clashes lets you review them and see free dates nearby. Two events on the same day are not always a problem if different groups are attending.',
+    highlights: [
+      'Keep your original date whenever both activities can run side by side.',
+      'Pick a suggested free date only if your leaders agree to move it.',
+      'Fixed-date events always ask for an extra confirmation.',
     ],
     section: 'conflicts',
-    sectionLabel: 'Open Conflict Dashboard',
+    sectionLabel: 'Open Date Clashes',
     icon: AlertTriangle,
   },
   {

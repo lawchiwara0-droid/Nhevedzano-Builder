@@ -14,7 +14,11 @@ export type NavSection =
   | 'admin'
   | 'demo'
   | 'guide'
-  | 'leagues';
+  | 'leagues'
+  | 'import'
+  | 'nhevedzano'
+  | 'wizard'
+  | 'assistant';
 
 export const SCHEDULING_FLEXIBILITIES = ['fixed', 'preferred', 'flexible'] as const;
 
@@ -181,6 +185,9 @@ export interface ProgrammeEvent {
   leagueId?: string;
   leagueName?: string;
   leagueUnitId?: string;
+  sourceType?: EventSourceType;
+  sourceLabel?: string;
+  importBatchId?: string;
   version: number;
   createdByUid: string;
   updatedByUid: string;
@@ -247,7 +254,7 @@ export interface AuditLog {
   congregationId: string;
   eventId: string;
   eventTitle: string;
-  action: 'created' | 'updated' | 'cancelled' | 'published' | 'inherited';
+  action: 'created' | 'updated' | 'cancelled' | 'published' | 'inherited' | 'imported';
   summary: string;
   previousStatus: string;
   newStatus: string;
@@ -312,6 +319,7 @@ export type ReportType =
   | 'congregation'
   | 'monthly'
   | 'upcoming'
+  | 'nhevedzano'
   | 'changes';
 
 export type EventDraftInput = Omit<
@@ -493,4 +501,233 @@ export const OFFICIAL_LEAGUES: Array<{
     displayOrder: 7,
   },
 ];
+
+// -----------------------------------------------------------------------------
+// Import Centre & Document Extraction
+// -----------------------------------------------------------------------------
+export type EventSourceType =
+  | 'manual'
+  | 'national'
+  | 'rh'
+  | 'league'
+  | 'congregation'
+  | 'public_holiday'
+  | 'school_term';
+
+export const IMPORT_SOURCE_CLASSIFICATIONS = [
+  'national',
+  'rh',
+  'league',
+  'congregation',
+  'public_holiday',
+  'school_term',
+] as const;
+
+export type ImportSourceClassification = (typeof IMPORT_SOURCE_CLASSIFICATIONS)[number];
+
+export const IMPORT_SOURCE_LABELS: Record<ImportSourceClassification, string> = {
+  national: 'National',
+  rh: 'Rangano Huru',
+  league: 'Sungano / League',
+  congregation: 'Congregation',
+  public_holiday: 'Public Holidays',
+  school_term: 'School Terms',
+};
+
+export const EVENT_SOURCE_LABELS: Record<EventSourceType, string> = {
+  manual: 'Direct entry',
+  national: 'National',
+  rh: 'Rangano Huru',
+  league: 'Sungano / League',
+  congregation: 'Congregation',
+  public_holiday: 'Public Holiday',
+  school_term: 'School Term',
+};
+
+export type ImportDuplicateAction = 'none' | 'skip' | 'update' | 'create_new';
+export type ImportReviewStatus = 'pending' | 'approved' | 'rejected' | 'skipped';
+export type ImportBatchStatus =
+  | 'extracted'
+  | 'in_review'
+  | 'partially_imported'
+  | 'imported'
+  | 'rejected';
+
+export interface ImportBatch {
+  id: string;
+  originalFilename: string;
+  fileId: string;
+  mimeType: string;
+  sizeBytes: number;
+  extractionMethod: 'ocr_multimodal' | 'structured_text';
+  sourceClassification: ImportSourceClassification;
+  sourceOrganisation: string;
+  targetLevel: ProgrammeLevel;
+  rhId: string;
+  congregationId: string;
+  leagueId: string;
+  programmeYear: number;
+  totalExtracted: number;
+  approvedCount: number;
+  rejectedCount: number;
+  needsReviewCount: number;
+  skippedDuplicatesCount: number;
+  updatedExistingCount: number;
+  documentNotes: string;
+  status: ImportBatchStatus;
+  uploadedByUid: string;
+  uploadedByName: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ImportBatchItem {
+  id: string;
+  title: string;
+  description: string;
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  venue: string;
+  responsibleOrganisation: string;
+  category: string;
+  sourceLabel: string;
+  sourceType: EventSourceType;
+  confidence: 'high' | 'medium' | 'low';
+  flags: string;
+  reviewStatus: ImportReviewStatus;
+  duplicateAction: ImportDuplicateAction;
+  matchedEventId: string;
+  importedEventId: string;
+  rawExcerpt: string;
+}
+
+export interface ExtractedEventDraft {
+  tempId: string;
+  selected: boolean;
+  title: string;
+  description: string;
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  venue: string;
+  responsibleOrganisation: string;
+  category: string;
+  isPublicHoliday: boolean;
+  isSchoolTerm: boolean;
+  sourceType: EventSourceType;
+  sourceLabel: string;
+  confidence: 'high' | 'medium' | 'low';
+  flags: string[];
+  rawExcerpt: string;
+  reviewStatus: ImportReviewStatus;
+  duplicateAction: ImportDuplicateAction;
+  matchedEventId: string;
+  matchedEventTitle: string;
+  duplicateScore: number;
+  duplicateReason: string;
+  importedEventId: string;
+  leagueId: string;
+  leagueName: string;
+}
+
+export interface ServerExtractResultItem {
+  ok: boolean;
+  fileId?: string;
+  originalFilename: string;
+  mimeType: string;
+  sizeBytes: number;
+  extractionMethod?: 'ocr_multimodal' | 'structured_text';
+  detectedYear?: number;
+  detectedSourceOrganisation?: string;
+  detectedLevel?: '' | ProgrammeLevel;
+  documentNotes?: string;
+  events?: Array<{
+    title: string;
+    description: string;
+    startDate: string;
+    endDate: string;
+    startTime: string;
+    endTime: string;
+    venue: string;
+    responsibleOrganisation: string;
+    category: string;
+    isPublicHoliday: boolean;
+    isSchoolTerm: boolean;
+    confidence: 'high' | 'medium' | 'low';
+    flags: string[];
+    rawExcerpt: string;
+  }>;
+  error?: string;
+}
+
+// -----------------------------------------------------------------------------
+// AI Programme Assistant (Gemini-powered)
+// -----------------------------------------------------------------------------
+export type AssistantIntent =
+  | 'general'
+  | 'build_programme'
+  | 'find_dates'
+  | 'check_clashes'
+  | 'generate_nhevedzano'
+  | 'import_guide';
+
+export type AssistantSourceKind =
+  | 'inherited_national'
+  | 'inherited_rh'
+  | 'league'
+  | 'holiday_term'
+  | 'existing_local'
+  | 'suggested_local';
+
+export interface AssistantSuggestedDate {
+  title: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  avoidedEvents: string[];
+  venue?: string;
+  category?: string;
+}
+
+export interface AssistantProposedItem {
+  tempId: string;
+  selected: boolean;
+  title: string;
+  startDate: string;
+  endDate: string;
+  venue: string;
+  category: string;
+  responsibleOrganisation: string;
+  sourceKind: AssistantSourceKind;
+  parentEventId: string;
+  parentEventLevel: '' | 'national' | 'rh';
+  flexibility: SchedulingFlexibility;
+  applicability: 'recommended' | 'optional_check';
+  rationale: string;
+  warnings: string[];
+  isDateOfficial: boolean;
+}
+
+export interface AssistantResponse {
+  reply: string;
+  intent: AssistantIntent;
+  suggestedDates: AssistantSuggestedDate[];
+  proposedItems: AssistantProposedItem[];
+  clashSummary: string[];
+  quickAction?: 'import' | 'conflicts' | 'nhevedzano' | 'wizard' | 'national' | 'rh' | 'congregation' | '';
+  disclaimer?: string;
+}
+
+export interface AssistantChatTurn {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+  response?: AssistantResponse;
+}
+
+
 

@@ -172,7 +172,13 @@ export function ReportsView({
               onClick={() =>
                 exportEventsToIcs(
                   reportEvents,
-                  `RCI ${LEVEL_LABELS[reportType === 'upcoming' ? 'national' : reportType]} ${year}`,
+                  `RCI ${
+                    reportType === 'upcoming'
+                      ? 'Upcoming'
+                      : reportType === 'nhevedzano'
+                        ? 'Nhevedzano'
+                        : LEVEL_LABELS[reportType]
+                  } ${year}`,
                   `RCI-${reportType}-${year}.ics`
                 )
               }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { Check, Loader2, X } from 'lucide-react';
 import { AdminSetupView } from './components/AdminSetupView';
+import { AIProgrammeAssistantView } from './components/AIProgrammeAssistantView';
 import { AppFooter } from './components/AppFooter';
 import { AppShell } from './components/AppShell';
 import { AuthGate } from './components/AuthGate';
@@ -12,10 +13,13 @@ import { DashboardView } from './components/DashboardView';
 import { DemoModeView } from './components/DemoModeView';
 import { EventDetailModal } from './components/EventDetailModal';
 import { EventFormModal } from './components/EventFormModal';
+import { GuidedProgrammeWizardView } from './components/GuidedProgrammeWizardView';
 import { GuidedTourModal } from './components/GuidedTourModal';
 import { HowToGuideView } from './components/HowToGuideView';
+import { ImportCentreView } from './components/ImportCentreView';
 import { LeaguesRegistryView } from './components/LeaguesRegistryView';
 import { LevelProgrammeView } from './components/LevelProgrammeView';
+import { NhevedzanoBuilderView } from './components/NhevedzanoBuilderView';
 import { NotificationsView } from './components/NotificationsView';
 import { PrintReportSheet } from './components/PrintReportSheet';
 import { ReportsView } from './components/ReportsView';
@@ -43,6 +47,7 @@ import {
   initialiseOfficialLeagues,
   listAllUsers,
   listCongregations,
+  listImportBatches,
   listLeagueCoverage,
   listLeagueUnits,
   listLeagues,
@@ -68,11 +73,14 @@ import {
 import {
   AlternativeDateSuggestion,
   Announcement,
+  AssistantProposedItem,
   AuditLog,
   Congregation,
   ConflictResolution,
   EnrichedConflict,
   EventDraftInput,
+  EventSourceType,
+  ImportBatch,
   League,
   LeagueCoverage,
   LeagueUnit,
@@ -115,6 +123,7 @@ export default function App() {
   const [leagues, setLeagues] = useState<League[]>([]);
   const [leagueUnits, setLeagueUnits] = useState<LeagueUnit[]>([]);
   const [leagueCoverage, setLeagueCoverage] = useState<LeagueCoverage[]>([]);
+  const [importBatches, setImportBatches] = useState<ImportBatch[]>([]);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
 
   const [activeSection, setActiveSection] = useState<NavSection>(() => {
@@ -124,7 +133,11 @@ export default function App() {
       param === 'rh' ||
       param === 'congregation' ||
       param === 'calendar' ||
-      param === 'leagues'
+      param === 'leagues' ||
+      param === 'import' ||
+      param === 'nhevedzano' ||
+      param === 'wizard' ||
+      param === 'assistant'
     ) {
       return param;
     }
@@ -220,6 +233,7 @@ export default function App() {
           leagueList,
           leagueUnitList,
           leagueCovList,
+          importBatchList,
         ] = await Promise.all([
           getOrganizationSettings(),
           listRanganoHuru(prof),
@@ -236,6 +250,7 @@ export default function App() {
           listLeagues(prof),
           listLeagueUnits(prof),
           listLeagueCoverage(prof),
+          listImportBatches(prof),
         ]);
 
         setSettings(orgSet);
@@ -251,6 +266,7 @@ export default function App() {
         setLeagues(leagueList);
         setLeagueUnits(leagueUnitList);
         setLeagueCoverage(leagueCovList);
+        setImportBatches(importBatchList);
 
         if (prof.role === 'national_admin') {
           const users = await listAllUsers();
@@ -382,6 +398,97 @@ export default function App() {
       showToast(parseReadableError(err), 'error');
     } finally {
       setSavingEvent(false);
+    }
+  };
+
+  const handleSaveProposedEvents = async (
+    items: AssistantProposedItem[],
+    targetLevel: ProgrammeLevel,
+    rhId: string,
+    congregationId: string
+  ) => {
+    if (!profile || profile.role === 'member') return;
+    if (!items.length) return;
+
+    const mapSourceType = (kind: AssistantProposedItem['sourceKind']): EventSourceType => {
+      switch (kind) {
+        case 'inherited_national':
+          return 'national';
+        case 'inherited_rh':
+          return 'rh';
+        case 'league':
+          return 'league';
+        case 'holiday_term':
+          return 'public_holiday';
+        default:
+          return 'manual';
+      }
+    };
+
+    const scopeFallback =
+      targetLevel === 'national'
+        ? 'RCI National'
+        : targetLevel === 'rh'
+          ? ranganoHuru.find((r) => r.id === rhId)?.name || 'Rangano Huru'
+          : congregations.find((c) => c.id === congregationId)?.name || 'Congregation';
+
+    let savedCount = 0;
+    let firstError = '';
+
+    for (const item of items) {
+      const startDate = item.startDate.trim();
+      if (!item.title.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) continue;
+      const endDate =
+        item.endDate && /^\d{4}-\d{2}-\d{2}$/.test(item.endDate) && item.endDate >= startDate
+          ? item.endDate
+          : startDate;
+      const isInherited = Boolean(item.parentEventId);
+
+      const draft: EventDraftInput = {
+        title: item.title.trim(),
+        description: '',
+        level: targetLevel,
+        rhId: targetLevel === 'national' ? '' : rhId,
+        congregationId: targetLevel === 'congregation' ? congregationId : '',
+        organisingBody: item.responsibleOrganisation?.trim() || scopeFallback,
+        responsiblePerson: '',
+        category: item.category || 'Other',
+        targetParticipants: '',
+        preparationRequirements: '',
+        notes: item.rationale || '',
+        venue: item.venue?.trim() || '',
+        startDate,
+        endDate,
+        startTime: '',
+        endTime: '',
+        status: 'Proposed',
+        flexibility: item.flexibility || 'preferred',
+        parentEventId: item.parentEventId || '',
+        parentEventLevel: item.parentEventLevel || '',
+        parentEventTitle: isInherited ? item.title.trim() : '',
+        isInherited,
+        sourceType: mapSourceType(item.sourceKind),
+        sourceLabel: item.isDateOfficial
+          ? 'AI Assistant (from official record)'
+          : 'AI Assistant (suggested date)',
+      };
+
+      try {
+        await createProgrammeEvent(profile, draft, isInherited ? 'inherited' : 'created');
+        savedCount += 1;
+      } catch (err) {
+        if (!firstError) firstError = parseReadableError(err);
+      }
+    }
+
+    if (savedCount > 0) {
+      showToast(
+        `Saved ${savedCount} approved ${savedCount === 1 ? 'activity' : 'activities'} as draft${savedCount === 1 ? '' : 's'}. Review and publish when ready.`
+      );
+      await refreshWorkspace(profile);
+    }
+    if (firstError) {
+      showToast(firstError, 'error');
     }
   };
 
@@ -624,8 +731,51 @@ export default function App() {
                 congregations={congregations}
                 conflicts={enrichedConflicts}
                 announcements={announcements}
-                auditLogs={auditLogs}
-                leagueCoverage={leagueCoverage}
+                onNavigate={setActiveSection}
+                onSelectEvent={setSelectedEvent}
+              />
+            )}
+
+            {activeSection === 'assistant' && (
+              <AIProgrammeAssistantView
+                profile={profile}
+                year={programmeYear}
+                events={events}
+                ranganoHuru={ranganoHuru}
+                congregations={congregations}
+                onSaveProposedEvents={handleSaveProposedEvents}
+                onNavigate={setActiveSection}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'wizard' && profile.role !== 'member' && (
+              <GuidedProgrammeWizardView
+                profile={profile}
+                year={programmeYear}
+                events={events}
+                ranganoHuru={ranganoHuru}
+                congregations={congregations}
+                conflicts={enrichedConflicts}
+                publishing={publishing}
+                onCreateEvent={openCreateModal}
+                onIncorporateEvent={openIncorporateModal}
+                onSelectEvent={setSelectedEvent}
+                onPublishProgramme={handlePublishProgramme}
+                onNavigate={setActiveSection}
+                onToast={showToast}
+              />
+            )}
+
+            {activeSection === 'wizard' && profile.role === 'member' && (
+              <DashboardView
+                profile={profile}
+                settings={settings}
+                events={events}
+                ranganoHuru={ranganoHuru}
+                congregations={congregations}
+                conflicts={enrichedConflicts}
+                announcements={announcements}
                 onNavigate={setActiveSection}
                 onSelectEvent={setSelectedEvent}
               />
@@ -813,6 +963,36 @@ export default function App() {
               />
             )}
 
+            {activeSection === 'nhevedzano' && (
+              <NhevedzanoBuilderView
+                year={programmeYear}
+                events={events}
+                conflicts={enrichedConflicts}
+                canImport={profile.role !== 'member'}
+                onSelectEvent={setSelectedEvent}
+                onNavigateToImport={() => setActiveSection('import')}
+                onNavigateToConflicts={() => setActiveSection('conflicts')}
+                onPrint={() => handlePrintReport('nhevedzano')}
+                onShareLink={(url) => void handleShareLink(url)}
+              />
+            )}
+
+            {activeSection === 'import' && (
+              <ImportCentreView
+                profile={profile}
+                programmeYear={programmeYear}
+                ranganoHuru={ranganoHuru}
+                congregations={congregations}
+                leagues={leagues}
+                existingEvents={events}
+                importBatches={importBatches}
+                onRefresh={() => refreshWorkspace(profile)}
+                onNavigateToNhevedzano={() => setActiveSection('nhevedzano')}
+                onNavigateToConflicts={() => setActiveSection('conflicts')}
+                onToast={showToast}
+              />
+            )}
+
             {activeSection === 'notifications' && (
               <NotificationsView
                 profile={profile}
@@ -875,7 +1055,7 @@ export default function App() {
 
             {activeSection === 'demo' && (
               <DemoModeView
-                exitLabel="Back to Dashboard"
+                exitLabel="Back to Home"
                 onExit={() => setActiveSection('dashboard')}
               />
             )}
@@ -895,7 +1075,10 @@ export default function App() {
                 settings={settings}
                 ranganoHuru={ranganoHuru}
                 congregations={congregations}
+                leagues={leagues}
+                eventsCount={events.length}
                 allUsers={allUsers}
+                onNavigate={setActiveSection}
                 onSaveSettings={async (next) => {
                   try {
                     await saveOrganizationSettings(profile.uid, next);
@@ -943,7 +1126,7 @@ export default function App() {
                 }}
                 onUpdateUserRole={async (uid, updates: { role: UserRole; rhId: string; congregationId: string; displayName: string }) => {
                   try {
-                    await updateUserRole(uid, updates);
+                    await updateUserRole(profile, uid, updates);
                     showToast('User permissions updated.');
                     await refreshWorkspace(profile);
                   } catch (err) {
