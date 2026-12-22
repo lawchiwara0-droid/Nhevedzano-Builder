@@ -1034,6 +1034,36 @@ CRITICAL ACCURACY & ACCOUNTABILITY RULES:
     res.status(statusCode).json({ error: rawMsg });
   }
 
+  app.post('/api/assistant/nhevedzano', verifyFirebaseAuth, async (req: AuthedRequest, res: Response) => {
+    const text = String(req.body?.text || '').trim().slice(0, 3000);
+    const year = Number(req.body?.year);
+    if (!text || !Number.isInteger(year)) {
+      res.status(400).json({ error: 'Please describe your church activities.' });
+      return;
+    }
+    try {
+      const response = await getGeminiClient().models.generateContent({
+        model: 'gemini-helium',
+        contents: text,
+        config: {
+          systemInstruction: `A pastor describes congregation activities for ${year}, in English or Shona. Return JSON only: {"meetings":[{"name":string,"day":0-6 (0=Sunday),"when":0-4 (0=every week, 1-4=that week of each month)}],"specials":[{"name":string,"date":"${year}-MM-DD"}]}. List a multi-day event once per day. Include only what the pastor said and never guess a missing day or date.`,
+          responseMimeType: 'application/json',
+        },
+      });
+      const out = JSON.parse(response.text || '{}');
+      const meetings = (Array.isArray(out.meetings) ? out.meetings : [])
+        .filter((m: any) => m?.name && [0, 1, 2, 3, 4, 5, 6].includes(m.day) && [0, 1, 2, 3, 4].includes(m.when))
+        .map((m: any) => ({ name: String(m.name).slice(0, 80), day: m.day, when: m.when, on: true }));
+      const specials = (Array.isArray(out.specials) ? out.specials : [])
+        .filter((e: any) => e?.name && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.date.startsWith(`${year}-`) && !Number.isNaN(Date.parse(e.date)))
+        .map((e: any) => ({ name: String(e.name).slice(0, 80), date: e.date }));
+      res.json({ meetings, specials });
+    } catch (err) {
+      console.error('Nhevedzano AI failed:', err);
+      res.status(502).json({ error: 'The AI could not do that just now. Use the ticks below instead.' });
+    }
+  });
+
   app.post('/api/assistant/chat', verifyFirebaseAuth, async (req: AuthedRequest, res: Response) => {
     const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 2000) : '';
     if (!message) {
