@@ -20,6 +20,7 @@ import { ImportCentreView } from './components/ImportCentreView';
 import { LeaguesRegistryView } from './components/LeaguesRegistryView';
 import { LevelProgrammeView } from './components/LevelProgrammeView';
 import { NhevedzanoBuilderView } from './components/NhevedzanoBuilderView';
+import { PastorHome } from './components/PastorHome';
 import { NotificationsView } from './components/NotificationsView';
 import { PrintReportSheet } from './components/PrintReportSheet';
 import { ReportsView } from './components/ReportsView';
@@ -296,6 +297,7 @@ export default function App() {
   }, [profile, refreshWorkspace]);
 
   const programmeYear = settings?.programmeYear || 2027;
+  const [showFullApp, setShowFullApp] = useState(false);
 
   // Dynamic conflict evaluation re-runs automatically whenever any event or resolution updates
   const enrichedConflicts = useMemo(
@@ -791,6 +793,18 @@ export default function App() {
         connectionStatus={connectionStatus}
         onOpenDemo={() => setStandaloneDemo(true)}
         onOpenGuide={() => setStandaloneGuide(true)}
+      />
+    );
+  }
+
+  // Pastors and members get one simple screen; admins keep the full app.
+  if (!showFullApp && (profile.role === 'congregation_admin' || profile.role === 'member')) {
+    return (
+      <PastorHome
+        year={programmeYear}
+        events={events}
+        onMore={() => setShowFullApp(true)}
+        onSignOut={() => void signOutUser()}
       />
     );
   }
