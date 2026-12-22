@@ -1,4 +1,4 @@
-import { ChangeEvent, DragEvent, Fragment, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, DragEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -13,6 +13,8 @@ import {
   FileText,
   History,
   Loader2,
+  LogOut,
+  RefreshCw,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -27,6 +29,7 @@ import {
   loadImportBatchItems,
 } from '../services/programmeService';
 import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
   Congregation,
   EVENT_CATEGORIES,
   EVENT_SOURCE_LABELS,
@@ -40,6 +43,7 @@ import {
   LEVEL_LABELS,
   OFFICIAL_LEAGUES,
   ProgrammeEvent,
+  ROLE_LABELS,
   RanganoHuru,
   ServerExtractResultItem,
   UserProfile,
@@ -68,6 +72,9 @@ interface ImportCentreViewProps {
   onNavigateToNhevedzano: () => void;
   onNavigateToConflicts: () => void;
   onToast: (message: string, tone?: 'success' | 'error') => void;
+  onRefreshAccess?: () => Promise<void>;
+  onSwitchAccount?: () => Promise<void>;
+  refreshingAccess?: boolean;
 }
 
 interface ActiveReviewBatch {
@@ -141,6 +148,9 @@ export function ImportCentreView({
   onNavigateToNhevedzano,
   onNavigateToConflicts,
   onToast,
+  onRefreshAccess,
+  onSwitchAccount,
+  refreshingAccess,
 }: ImportCentreViewProps) {
   const allowedClassifications = useMemo(
     () => allowedSourceClassificationsForRole(profile),
@@ -201,16 +211,142 @@ export function ImportCentreView({
     [congregations, selectedRhId]
   );
 
-  if (profile.role === 'member') {
+  useEffect(() => {
+    if (allowedClassifications.length > 0 && !allowedClassifications.includes(classification)) {
+      setClassification(allowedClassifications[0]);
+    }
+  }, [allowedClassifications, classification]);
+
+  useEffect(() => {
+    if (profile.role === 'rh_admin' && profile.rhId && selectedRhId !== profile.rhId) {
+      setSelectedRhId(profile.rhId);
+    }
+    if (profile.role === 'congregation_admin') {
+      if (profile.rhId && selectedRhId !== profile.rhId) setSelectedRhId(profile.rhId);
+      if (profile.congregationId && selectedCongId !== profile.congregationId) {
+        setSelectedCongId(profile.congregationId);
+      }
+    }
+  }, [profile.role, profile.rhId, profile.congregationId, selectedRhId, selectedCongId]);
+
+  const currentRhName = ranganoHuru.find((r) => r.id === profile.rhId)?.name || '';
+  const currentCongName = congregations.find((c) => c.id === profile.congregationId)?.name || '';
+  const organisationDisplay =
+    profile.role === 'national_admin'
+      ? 'All organisational levels (National)'
+      : profile.role === 'rh_admin'
+        ? currentRhName || 'No Rangano Huru assigned yet'
+        : profile.role === 'congregation_admin'
+          ? currentCongName && currentRhName
+            ? `${currentCongName} · ${currentRhName}`
+            : currentCongName || currentRhName || 'No Congregation assigned yet'
+          : 'Read-only access (no organisation assigned)';
+
+  const isMember = profile.role === 'member';
+  const isUnassignedRh = profile.role === 'rh_admin' && !profile.rhId;
+  const isUnassignedCong =
+    profile.role === 'congregation_admin' && (!profile.rhId || !profile.congregationId);
+  const signedInEmail = profile.email || auth?.currentUser?.email || '';
+  const emailMatchesOwner = signedInEmail.trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL;
+  const emailVerified = Boolean(auth?.currentUser?.emailVerified);
+
+  if (isMember || isUnassignedRh || isUnassignedCong) {
+    const heading = isUnassignedRh
+      ? 'Your Rangano Huru region is not assigned yet'
+      : isUnassignedCong
+        ? 'Your Congregation is not assigned yet'
+        : emailMatchesOwner && !emailVerified
+          ? 'Please verify your owner email address'
+          : 'Uploading requires leader access';
+
+    const reasonText = isUnassignedRh
+      ? 'You are signed in as a Rangano Huru Administrator, but your account has not been linked to a specific Rangano Huru region yet.'
+      : isUnassignedCong
+        ? 'You are signed in as a Congregation Administrator, but your account has not been linked to a specific Congregation yet.'
+        : emailMatchesOwner && !emailVerified
+          ? 'You are signed in with the application owner email address, but Google has not marked it as verified in this session yet.'
+          : 'Your current account has read-only access. You can still view published programmes, browse the Full Calendar, and open the Annual Nhevedzano.';
+
+    const whoGrantsAccess = isMember && emailMatchesOwner && emailVerified
+      ? 'Your owner account is verified. Tap "Check Access Again" below to finish activating National Administrator access.'
+      : 'Only the National Administrator can grant upload permission or assign your Rangano Huru / Congregation inside Administration.';
+
     return (
-      <div className="bg-surface border border-line rounded-xl p-8 text-center max-w-2xl mx-auto space-y-3">
-        <ShieldAlert className="w-8 h-8 text-gold-deep mx-auto" aria-hidden="true" />
-        <h2 className="font-serif text-2xl font-semibold text-ink">
-          Uploading requires leader access
-        </h2>
-        <p className="text-sm text-ink-muted leading-relaxed">
-          Only National, Rangano Huru, and Congregation administrators can upload programme files. You can still view published programmes on the calendar and under Annual Nhevedzano.
-        </p>
+      <div className="bg-surface border border-line rounded-xl p-6 sm:p-8 max-w-2xl mx-auto space-y-5">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-lg bg-gold-tint text-gold-deep flex items-center justify-center shrink-0">
+            <ShieldAlert className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="font-serif text-2xl font-semibold text-ink">{heading}</h2>
+            <p className="text-sm text-ink-muted leading-relaxed">{reasonText}</p>
+          </div>
+        </div>
+
+        <div className="rounded-lg bg-canvas border border-line p-4 space-y-2 text-xs sm:text-sm">
+          <div className="flex flex-wrap justify-between gap-2">
+            <span className="text-ink-muted">Signed in as:</span>
+            <span className="font-semibold text-ink">{profile.displayName}</span>
+          </div>
+          {signedInEmail && (
+            <div className="flex flex-wrap justify-between gap-2">
+              <span className="text-ink-muted">Email account:</span>
+              <span className="font-mono text-xs text-ink">{signedInEmail}</span>
+            </div>
+          )}
+          <div className="flex flex-wrap justify-between gap-2">
+            <span className="text-ink-muted">Current role:</span>
+            <span className="font-semibold text-navy">{ROLE_LABELS[profile.role]}</span>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2">
+            <span className="text-ink-muted">Organisation:</span>
+            <span className="font-medium text-ink">{organisationDisplay}</span>
+          </div>
+        </div>
+
+        <div className="rounded-lg bg-navy-tint/60 border border-line-strong p-4 text-xs sm:text-sm text-ink leading-relaxed">
+          <strong className="text-navy">Who can grant access:</strong> {whoGrantsAccess}
+          {!emailMatchesOwner && (
+            <p className="mt-1.5 text-ink-muted">
+              Are you the application owner? Switch to the verified owner Google account ({BOOTSTRAPPED_ADMIN_EMAIL}) to open full administrator access.
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          {onRefreshAccess && (
+            <button
+              type="button"
+              disabled={refreshingAccess}
+              onClick={() => void onRefreshAccess()}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-navy hover:bg-navy-deep disabled:opacity-60 rounded-lg cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${refreshingAccess ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{refreshingAccess ? 'Checking access...' : 'Check Access Again'}</span>
+            </button>
+          )}
+          {onSwitchAccount && (
+            <button
+              type="button"
+              onClick={() => void onSwitchAccount()}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-ink bg-surface border border-line-strong hover:bg-surface-subtle rounded-lg cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+              <span>Switch Google Account</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onNavigateToNhevedzano}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-navy hover:underline cursor-pointer"
+          >
+            <span>View Annual Nhevedzano</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     );
   }

@@ -53,15 +53,40 @@ function mapDocList<T>(snap: { docs: Array<{ id: string; data: () => Record<stri
 // -----------------------------------------------------------------------------
 // Authentication & User Management
 // -----------------------------------------------------------------------------
+export function isVerifiedOwnerEmail(user: User | null | undefined): boolean {
+  if (!user || !user.emailVerified) return false;
+  return (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL;
+}
+
 export async function ensureUserProfile(user: User): Promise<UserProfile> {
   const uid = user.uid;
   const userRef = doc(db, 'users', uid);
   const privateRef = doc(db, 'userPrivate', uid);
+
+  // If Google reports emailVerified=false on a cached session, reload once before evaluating bootstrap
+  if (!user.emailVerified) {
+    try {
+      await user.reload();
+    } catch {
+      // Ignore transient reload failures and proceed with current auth state
+    }
+  }
+
   const displayName = (user.displayName || user.email?.split('@')[0] || 'Member').slice(0, 160);
-  const isBootstrap =
-    user.emailVerified && user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL;
+  const emailLower = (user.email || '').trim().toLowerCase();
+  const isOwnerEmail = emailLower === BOOTSTRAPPED_ADMIN_EMAIL;
+  const isBootstrap = Boolean(user.emailVerified && isOwnerEmail);
 
   try {
+    // Ensure fresh token claims for the verified owner before privileged writes
+    if (isBootstrap) {
+      try {
+        await user.getIdToken(true);
+      } catch {
+        // Proceed with cached token if refresh fails transiently
+      }
+    }
+
     const snap = await getDoc(userRef);
     let profile: UserProfile;
 
@@ -86,12 +111,29 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
       };
     } else {
       const d = snap.data() as UserProfile;
+      let effectiveRole: UserRole = d.role || 'member';
+      let effectiveRhId = d.rhId || '';
+      let effectiveCongId = d.congregationId || '';
+
+      // Permanently promote existing owner document if it was previously saved as member or scoped role
+      if (isBootstrap && d.role !== 'national_admin') {
+        await updateDoc(userRef, {
+          role: 'national_admin',
+          rhId: '',
+          congregationId: '',
+          updatedAt: serverTimestamp(),
+        });
+        effectiveRole = 'national_admin';
+        effectiveRhId = '';
+        effectiveCongId = '';
+      }
+
       profile = {
         uid: d.uid || uid,
         displayName: d.displayName || displayName,
-        role: isBootstrap ? 'national_admin' : d.role,
-        rhId: d.rhId || '',
-        congregationId: d.congregationId || '',
+        role: effectiveRole,
+        rhId: effectiveRhId,
+        congregationId: effectiveCongId,
         createdAt: d.createdAt,
         updatedAt: d.updatedAt,
         email: user.email || '',
@@ -1662,6 +1704,9 @@ export async function commitApprovedImports(params: {
           target &&
           (actor.role === 'national_admin' ||
             (target.level === 'rh' && actor.role === 'rh_admin' && target.rhId === actor.rhId) ||
+            (target.level === 'congregation' &&
+              actor.role === 'rh_admin' &&
+              target.rhId === actor.rhId) ||
             (target.level === 'congregation' &&
               actor.role === 'congregation_admin' &&
               target.congregationId === actor.congregationId)) &&

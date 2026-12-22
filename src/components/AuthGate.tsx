@@ -185,11 +185,11 @@ export function AuthGate({ connectionStatus, onOpenDemo, onOpenGuide }: AuthGate
           <div className="mt-6 pt-5 border-t border-line space-y-2 text-xs text-ink-muted">
             <div className="flex items-start gap-2">
               <CheckCircle2 className="w-3.5 h-3.5 text-cong shrink-0 mt-0.5" aria-hidden="true" />
-              <span>New accounts start as General Member / Viewer until assigned an administrative role by the National Administrator.</span>
+              <span>The verified application owner receives initial National Administrator access automatically. There is no public administrator sign-up.</span>
             </div>
             <div className="flex items-start gap-2">
               <CheckCircle2 className="w-3.5 h-3.5 text-cong shrink-0 mt-0.5" aria-hidden="true" />
-              <span>Google sign-in is configured out of the box with Firebase Authentication.</span>
+              <span>All other accounts start as read-only General Member / Viewer until assigned a leadership role by the National Administrator.</span>
             </div>
           </div>
         </div>

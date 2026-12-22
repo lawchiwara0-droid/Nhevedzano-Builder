@@ -211,15 +211,20 @@ export function AppShell({
       </nav>
 
       <div className="p-4 border-t border-white/10 space-y-3">
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-0.5">
           <div className="text-sm font-semibold text-white truncate">
             {profile.displayName}
           </div>
-          <div className="text-xs text-gold truncate mt-0.5">
+          {profile.email && (
+            <div className="text-[11px] font-mono text-white/65 truncate">
+              {profile.email}
+            </div>
+          )}
+          <div className="text-xs font-semibold text-gold truncate pt-0.5">
             {ROLE_LABELS[profile.role]}
           </div>
           {scopeLabel && (
-            <div className="text-xs text-white/65 truncate mt-0.5">
+            <div className="text-xs text-white/75 truncate">
               {scopeLabel}
             </div>
           )}
@@ -287,7 +292,9 @@ export function AppShell({
                 {SECTION_TITLES[activeSection]}
               </div>
               <div className="hidden sm:block text-xs text-ink-muted truncate">
-                {settings?.orgName || 'RCI Church Planner'} · {ROLE_LABELS[profile.role]}
+                {ROLE_LABELS[profile.role]}
+                {scopeLabel ? ` · ${scopeLabel}` : ''}
+                {profile.email ? ` · ${profile.email}` : ''}
               </div>
             </div>
           </div>

@@ -108,6 +108,8 @@ export default function App() {
   >(isFirebaseConfigured ? 'checking' : 'unconfigured');
   const [authReady, setAuthReady] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [authSetupError, setAuthSetupError] = useState<string>('');
+  const [refreshingAccess, setRefreshingAccess] = useState(false);
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
 
   const [settings, setSettings] = useState<OrganizationSettings | null>(null);
@@ -196,15 +198,19 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         setProfile(null);
+        setAuthSetupError('');
         setAuthReady(true);
         return;
       }
       setLoadingWorkspace(true);
+      setAuthSetupError('');
       try {
         const userProf = await ensureUserProfile(user);
         setProfile(userProf);
       } catch (err) {
-        showToast(parseReadableError(err), 'error');
+        const msg = parseReadableError(err);
+        setAuthSetupError(msg);
+        showToast(msg, 'error');
       } finally {
         setAuthReady(true);
         setLoadingWorkspace(false);
@@ -309,12 +315,57 @@ export default function App() {
 
   const scopeLabel = useMemo(() => {
     if (!profile) return '';
-    if (profile.role === 'national_admin') return 'All organisational levels';
+    if (profile.role === 'national_admin') return 'All organisational levels (National)';
     const rhName = ranganoHuru.find((r) => r.id === profile.rhId)?.name;
     const cgName = congregations.find((c) => c.id === profile.congregationId)?.name;
+    if (profile.role === 'rh_admin') {
+      return rhName || 'No Rangano Huru assigned yet';
+    }
+    if (profile.role === 'congregation_admin') {
+      if (cgName && rhName) return `${cgName} · ${rhName}`;
+      return cgName || rhName || 'No Congregation assigned yet';
+    }
     if (cgName && rhName) return `${cgName} · ${rhName}`;
-    return cgName || rhName || '';
+    return cgName || rhName || 'Read-only access';
   }, [profile, ranganoHuru, congregations]);
+
+  const handleRefreshAccess = useCallback(async () => {
+    const currentUser = auth?.currentUser;
+    if (!currentUser) {
+      showToast('Please sign in again with your Google account.', 'error');
+      return;
+    }
+    setRefreshingAccess(true);
+    setAuthSetupError('');
+    try {
+      await currentUser.reload();
+      await currentUser.getIdToken(true);
+      const refreshed = await ensureUserProfile(currentUser);
+      setProfile(refreshed);
+      await refreshWorkspace(refreshed);
+      showToast(
+        refreshed.role === 'national_admin'
+          ? 'National Administrator access confirmed.'
+          : `Access refreshed. Current role: ${refreshed.role.replace(/_/g, ' ')}.`
+      );
+    } catch (err) {
+      const msg = parseReadableError(err);
+      setAuthSetupError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setRefreshingAccess(false);
+    }
+  }, [refreshWorkspace, showToast]);
+
+  const handleSwitchAccount = useCallback(async () => {
+    try {
+      await signOutUser();
+      setProfile(null);
+      setAuthSetupError('');
+    } catch (err) {
+      showToast(parseReadableError(err), 'error');
+    }
+  }, [showToast]);
 
   const openCreateModal = (level?: ProgrammeLevel, rhId?: string, congId?: string) => {
     if (!profile || profile.role === 'member') return;
@@ -693,6 +744,48 @@ export default function App() {
         </div>
       );
     }
+    if (authSetupError && auth?.currentUser) {
+      return (
+        <div className="min-h-screen bg-canvas flex flex-col">
+          <div className="flex-1 flex items-center justify-center p-6">
+            <div className="max-w-lg w-full bg-surface border border-line rounded-xl p-7 sm:p-8 space-y-5 shadow-xs">
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-gold-deep uppercase tracking-wide">
+                  Account Setup Check
+                </p>
+                <h1 className="font-serif text-2xl font-semibold text-ink">
+                  Could not finish loading your account role
+                </h1>
+                <p className="text-sm text-ink-muted leading-relaxed">
+                  You signed in as <span className="font-mono text-xs text-ink">{auth.currentUser.email || 'Google user'}</span>, but saving your profile encountered a permission or connection issue.
+                </p>
+              </div>
+              <div className="rounded-lg bg-crimson-tint border border-red-200 p-3.5 text-xs text-crimson leading-relaxed">
+                {authSetupError}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={refreshingAccess}
+                  onClick={() => void handleRefreshAccess()}
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-navy hover:bg-navy-deep disabled:opacity-60 rounded-lg cursor-pointer"
+                >
+                  {refreshingAccess ? 'Checking...' : 'Retry Access Check'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSwitchAccount()}
+                  className="px-4 py-2.5 text-sm font-medium text-ink bg-surface border border-line-strong hover:bg-surface-subtle rounded-lg cursor-pointer"
+                >
+                  Switch Google Account
+                </button>
+              </div>
+            </div>
+          </div>
+          <AppFooter />
+        </div>
+      );
+    }
     return (
       <AuthGate
         connectionStatus={connectionStatus}
@@ -990,6 +1083,9 @@ export default function App() {
                 onNavigateToNhevedzano={() => setActiveSection('nhevedzano')}
                 onNavigateToConflicts={() => setActiveSection('conflicts')}
                 onToast={showToast}
+                onRefreshAccess={handleRefreshAccess}
+                onSwitchAccount={handleSwitchAccount}
+                refreshingAccess={refreshingAccess}
               />
             )}
 

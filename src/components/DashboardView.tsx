@@ -99,10 +99,18 @@ export function DashboardView({
   const assignedLabel = useMemo(() => {
     const rhName = ranganoHuru.find((r) => r.id === profile.rhId)?.name;
     const cgName = congregations.find((c) => c.id === profile.congregationId)?.name;
-    if (isNational) return 'National Administrator';
-    if (isRh && rhName) return `${rhName} · Rangano Huru Administrator`;
-    if (isCong && cgName) return `${cgName} · Congregation Administrator`;
-    return 'Church Member';
+    if (isNational) return 'National Administrator · All organisational levels';
+    if (isRh) {
+      return rhName
+        ? `Rangano Huru Administrator · ${rhName}`
+        : 'Rangano Huru Administrator · No region assigned yet';
+    }
+    if (isCong) {
+      return cgName
+        ? `Congregation Administrator · ${cgName}${rhName ? ` (${rhName})` : ''}`
+        : 'Congregation Administrator · No congregation assigned yet';
+    }
+    return 'General Member / Viewer · Read-only access';
   }, [isNational, isRh, isCong, ranganoHuru, congregations, profile.rhId, profile.congregationId]);
 
   // Show only actions relevant to the signed-in user's permissions
@@ -185,9 +193,17 @@ export function DashboardView({
       {/* Welcoming Home Banner */}
       <section className="bg-navy text-white rounded-xl p-6 sm:p-10">
         <div className="max-w-3xl">
-          <p className="text-sm text-gold font-medium">
-            Welcome, {profile.displayName} · {assignedLabel}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-gold font-medium">
+            <span>Welcome, {profile.displayName}</span>
+            <span aria-hidden="true">·</span>
+            <span>{assignedLabel}</span>
+            {profile.email && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-white/80 font-normal">{profile.email}</span>
+              </>
+            )}
+          </div>
           <h1 className="mt-2 font-serif text-2xl sm:text-4xl font-semibold tracking-tight leading-tight text-balance">
             WELCOME TO THE {year} CHURCH PROGRAMME PLANNER
           </h1>
@@ -234,24 +250,63 @@ export function DashboardView({
         </div>
       </section>
 
-      {/* First-Time Setup Reminder (National Admin Only) */}
+      {/* First-Time Setup Guide (National Admin Only) */}
       {needsSetup && (
-        <div className="bg-gold-tint border border-gold-border rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-1 text-sm text-navy">
-            <div className="font-semibold text-base">Finish setting up your church first</div>
-            <p className="text-ink-muted leading-relaxed">
-              Add your church name, Rangano Huru regions, congregations, and leaders inside Administration before publishing the {year} programme.
-            </p>
+        <section className="bg-gold-tint border border-gold-border rounded-xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="space-y-1">
+              <div className="text-xs font-semibold text-gold-deep uppercase tracking-wide">
+                First-time setup
+              </div>
+              <h2 className="font-serif text-xl font-semibold text-navy">
+                You are signed in as the National Administrator
+              </h2>
+              <p className="text-sm text-ink-muted leading-relaxed">
+                Complete these quick steps whenever you are ready to prepare your {year} church programme and first Nhevedzano.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('admin')}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-navy hover:bg-navy-deep rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Settings className="w-4 h-4" aria-hidden="true" />
+              <span>Open Administration</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('admin')}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-navy hover:bg-navy-deep rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Settings className="w-4 h-4" aria-hidden="true" />
-            <span>Open Administration</span>
-          </button>
-        </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
+            <button
+              type="button"
+              onClick={() => onNavigate('admin')}
+              className="text-left bg-surface border border-gold-border/70 hover:border-navy rounded-lg p-3.5 transition-colors cursor-pointer"
+            >
+              <div className="font-semibold text-navy">1. Church details &amp; regions</div>
+              <p className="text-xs text-ink-muted mt-1">
+                Save your church name, Rangano Huru regions, congregations, and leaders.
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('import')}
+              className="text-left bg-surface border border-gold-border/70 hover:border-navy rounded-lg p-3.5 transition-colors cursor-pointer"
+            >
+              <div className="font-semibold text-navy">2. Upload existing programme</div>
+              <p className="text-xs text-ink-muted mt-1">
+                Upload PDF, Word, Excel, CSV, text, or photo files and review before saving.
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('nhevedzano')}
+              className="text-left bg-surface border border-gold-border/70 hover:border-navy rounded-lg p-3.5 transition-colors cursor-pointer"
+            >
+              <div className="font-semibold text-navy">3. Create Annual Nhevedzano</div>
+              <p className="text-xs text-ink-muted mt-1">
+                Preview, print, save PDF, or share your combined {year} schedule.
+              </p>
+            </button>
+          </div>
+        </section>
       )}
 
       {/* Gentle Date Clash Reminder (Admins Only) */}

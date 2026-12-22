@@ -36,7 +36,9 @@ service cloud.firestore {
     }
 
     function isBootstrappedNationalAdmin() {
-      return isVerified() && request.auth.token.email == 'daddysash5@gmail.com';
+      return isVerified() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'daddysash5@gmail.com';
     }
 
     function userDocPath() {
@@ -317,11 +319,16 @@ service cloud.firestore {
       d.createdAt is timestamp && d.createdAt == request.time;
     }
 
-    // Helper for scope write authority on an event/announcement/version
+    // Helper for scope write authority on an event/announcement/version/import
     function canWriteScope(level, rhId, congId) {
       return isNationalAdmin() ||
         (level == 'rh' && isRhAdminFor(rhId)) ||
-        (level == 'congregation' && isCongAdminFor(congId));
+        (level == 'congregation' && (
+          isCongAdminFor(congId) ||
+          (isValidId(congId) && isRhAdminFor(rhId) &&
+            exists(/databases/$(database)/documents/congregations/$(congId)) &&
+            get(/databases/$(database)/documents/congregations/$(congId)).data.rhId == myRhId())
+        ));
     }
 
     // -------------------------------------------------------------------------
