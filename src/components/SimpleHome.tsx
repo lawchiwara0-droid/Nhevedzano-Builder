@@ -85,6 +85,52 @@ function Admin(props: Props) {
 }
 
 const DAY = 86400000;
+// National Master Programme 2027: start|end|title. Replace this list each year.
+const MASTER_YEAR = 2027;
+const MASTER = `01-01|01-10|Minamato yegore idzva
+01-29||BoG MThC
+01-30||Licensing Ceremony and Mass Ordination
+02-03|02-04|Vungano yaVabati veShoko
+02-12|02-14|Refresher Course (vanamai)
+02-10|03-26|Mazuva okurangarira kutambura kwaJesu
+02-19|02-20|Capacity Building Workshop (Congregations)
+02-26||Komiti yeSinodhi
+03-01||Zuva guru ramadzimai
+03-26|03-29|Easter Holiday
+03-26|03-29|Musangano waVarwi vaKristu
+04-07||Board of Governors MThC
+04-15|04-18|Sungano yevasikana National
+04-24||Matare Rangano Huru
+04-30|05-01|Sungano yeVarume National
+05-06||Kukwira kwaJesu kudenga (Ascension Day)
+05-06|05-16|Minamato yePentecosta
+05-16||Zuva rePentecosta
+06-20||RCU Day
+06-24|06-27|Sungano yeVakomana National
+06-01|08-31|Mwedzi yaMatapona (Maruwa)
+07-03||R/H Music Festival
+07-09|07-11|Couples Conference National
+07-16||Komiti yeSinodhi
+07-25||Evangelism Sunday
+08-10|08-16|National Evangelism
+08-19|08-22|Sungano yemadzimai National
+09-09||Kuvambwa kweRCZ
+09-15|09-16|Board of Governors (MThC)
+09-25||National Music Festival (Youth and Sunday School)
+10-03|10-10|Family Week
+10-22||RCU Graduation
+10-31||Reformation Day
+11-01|12-31|Mwedzi yaMatapona (Madhorobheni)
+11-19||Komiti yeSinodhi
+11-19|11-21|Misangano yevana veSunday School
+12-03|12-05|Spiritual Workers & Spouses Conference
+12-09|12-12|Chiedza Chenyika National Conference
+12-25||Kuberekwa kwaJesu`.split('\n').map((line) => {
+  const [start, end, title] = line.split('|');
+  return { date: `${MASTER_YEAR}-${start}`, end: end ? `${MASTER_YEAR}-${end}` : '', title, venue: '' };
+});
+// Programmes on an old copy that the master already covers.
+const NATIONAL = /national|synod|sinodh|board of g|\bbog\b|mthc|rcu|licen[cs]|yegore idzva|ungano ya? ?v?[ae]?vabati|ungano yevabati|refresher|kutambura|zuva ?guru|easter holiday|kukwira|pente[ck]o|mwedzi ya? ?[mt]atapona|music festival|couples conference|evangelism sunday|kuvamb|family week|reformation|spiritual work|kuberekwa/i;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const COMMON = ['Dare', 'Finance meeting', 'Katikasi', 'Big Sunday', 'Pfigamwedzi', 'Sungano yemadzimai', 'Sungano yevarume', 'Sungano yevakomana', 'Sungano yevasikana', 'Chirairo'];
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -114,8 +160,11 @@ function move(date: string, title: string, from: number, to: number) {
 
 const clean = (t: string) => t.toLowerCase().replace(/[^a-z]/g, '');
 const escape = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-const range = (r: Row) =>
-  r.end && r.end !== r.date ? `${r.date.slice(8)} - ${r.end.slice(8)}` : r.date.slice(8);
+const short = (d: string) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3)}`;
+const range = (r: Row) => {
+  if (!r.end || r.end === r.date) return r.date.slice(8);
+  return r.end.slice(5, 7) === r.date.slice(5, 7) ? `${r.date.slice(8)} - ${r.end.slice(8)}` : `${short(r.date)} - ${short(r.end)}`;
+};
 
 function Pastor({ year, events }: Props) {
   const key = `nhevedzano-v2-${year}`;
@@ -134,9 +183,14 @@ function Pastor({ year, events }: Props) {
     try { localStorage.setItem(key, JSON.stringify(data)); } catch { /* not saved */ }
   }, [key, data]);
 
-  const official = events.filter(
-    (e) => (e.level === 'national' || e.level === 'rh') && e.status !== 'Cancelled' && e.startDate.startsWith(`${year}-`),
-  );
+  const builtIn = year === MASTER_YEAR;
+  // The built-in master replaces uploaded national events, so nothing shows twice.
+  const official: Row[] = [
+    ...(builtIn ? MASTER : []),
+    ...events
+      .filter((e) => (e.level === 'rh' || (!builtIn && e.level === 'national')) && e.status !== 'Cancelled' && e.startDate.startsWith(`${year}-`))
+      .map((e) => ({ date: e.startDate, end: e.endDate, title: e.title, venue: e.venue || '' })),
+  ];
 
   const generate = async () => {
     setBusy(true);
@@ -156,7 +210,9 @@ function Pastor({ year, events }: Props) {
           .filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.startDate) && !e.isPublicHoliday && !e.isSchoolTerm)
           // Sunday services are not listed. National items come from the master calendar.
           .filter((e) => !/sunday service|morning service/i.test(e.title))
-          .filter((e) => !official.length || !/national|r\/h|rangano huru|synod|synodhi|board of g|mthc|rcu/i.test(e.title))
+          .filter((e) => !official.length || !NATIONAL.test(e.title))
+          // No Rangano Huru conferences in 2027; committee meetings still stay.
+          .filter((e) => !builtIn || !/r\/h|rangano huru/i.test(e.title) || /komiti|committee/i.test(e.title))
           .filter((e) => !official.some((o) => clean(o.title) === clean(e.title)))
           .map((e) => {
             const start = move(e.startDate, e.title, from, year);
@@ -179,10 +235,14 @@ function Pastor({ year, events }: Props) {
   const add = (title: string) =>
     setData((d) => ({ ...d, rows: [{ date: `${year}-01-01`, end: '', title, venue: '' }, ...d.rows] }));
   const clash = (r: Row) =>
-    official.find((o) => r.date <= (o.endDate || o.startDate) && (r.end || r.date) >= o.startDate)?.title;
+    official.find((o) => {
+      const end = o.end || o.date;
+      // Seasons such as Lent or Matapona are not clashes.
+      return Date.parse(end) - Date.parse(o.date) < 10 * DAY && r.date <= end && (r.end || r.date) >= o.date;
+    })?.title;
 
   const all: Row[] = [
-    ...official.map((e) => ({ date: e.startDate, end: e.endDate, title: e.title, venue: e.venue || '' })),
+    ...official,
     ...data.rows,
   ].sort((a, b) => a.date.localeCompare(b.date));
 
