@@ -175,8 +175,6 @@ function Pastor({ year, events }: Props) {
     } catch { /* start fresh */ }
     return { church: '', theme: '', contacts: '', rows: [] };
   });
-  const [from, setFrom] = useState(year - 1);
-  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   useEffect(() => {
@@ -192,12 +190,15 @@ function Pastor({ year, events }: Props) {
       .map((e) => ({ date: e.startDate, end: e.endDate, title: e.title, venue: e.venue || '' })),
   ];
 
-  const generate = async () => {
+  const generate = async (file: File) => {
+    // The old copy's year comes from its file name; otherwise it is last year.
+    const named = Number(file.name.match(/20\d\d/)?.[0]);
+    const from = named && named < year ? named : year - 1;
     setBusy(true);
     setNote('');
     try {
       let local = data.rows;
-      if (file) {
+      {
         const form = new FormData();
         form.append('files', file);
         form.append('programmeYear', String(from));
@@ -221,8 +222,9 @@ function Pastor({ year, events }: Props) {
           });
       }
       setData((d) => ({ ...d, rows: local }));
-      setFile(null);
-      setNote(`Done: ${local.length} church and ${official.length} national dates. Check them below.`);
+      setNote(local.length
+        ? `✅ Done! ${local.length} of your church programmes were added. Check them below, then Download.`
+        : '⚠️ No church programmes were found in that file. Try another copy, or add them by hand.');
     } catch (err) {
       setNote(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
@@ -264,18 +266,29 @@ function Pastor({ year, events }: Props) {
     <>
       <h1 className="font-serif text-2xl text-navy">Nhevedzano {year}</h1>
       <input className={plain} placeholder="Congregation name" value={data.church} onChange={(e) => setData({ ...data, church: e.target.value })} />
-      <label className="block text-base">
-        Upload last year’s nhevedzano
-        <input className={plain} type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.txt" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-      </label>
-      <label className="block text-base">
-        Year of that copy
-        <input className={plain} type="number" value={from} onChange={(e) => setFrom(Number(e.target.value))} />
-      </label>
-      <button type="button" className={big} disabled={busy || !file} onClick={() => void generate()}>
-        {busy ? 'Mirai… / Please wait…' : 'Gadzira / Generate'}
-      </button>
-      {note && <p role="status">{note}</p>}
+      {busy ? (
+        <div role="status" className="rounded-xl bg-navy p-6 text-center text-lg text-white">
+          <p className="animate-pulse text-3xl">⏳</p>
+          <p className="font-semibold">Mirai… Reading your old nhevedzano.</p>
+          <p>This may take a minute or two. Keep this page open.</p>
+        </div>
+      ) : (
+        <label className={`${big} block cursor-pointer text-center`}>
+          📄 Choose last year’s nhevedzano
+          <input
+            className="sr-only"
+            type="file"
+            accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.txt"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void generate(file);
+            }}
+          />
+        </label>
+      )}
+      <p className="text-center text-base">National dates are already included.</p>
+      {note && <p role="status" className="text-lg font-semibold">{note}</p>}
 
       <select className={plain} value="" onChange={(e) => e.target.value && add(e.target.value === 'Other' ? '' : e.target.value)}>
         <option value="">+ Add a programme (no old copy needed)</option>
@@ -296,7 +309,7 @@ function Pastor({ year, events }: Props) {
 
       <input className={plain} placeholder="Theme and verse" value={data.theme} onChange={(e) => setData({ ...data, theme: e.target.value })} />
       <textarea className={plain} rows={3} placeholder="Contacts (optional)" value={data.contacts} onChange={(e) => setData({ ...data, contacts: e.target.value })} />
-      <button type="button" className={big} disabled={!all.length} onClick={download}>Download ({all.length} dates)</button>
+      <button type="button" className={big} disabled={busy || !all.length} onClick={download}>⬇️ Download my nhevedzano</button>
     </>
   );
 }
