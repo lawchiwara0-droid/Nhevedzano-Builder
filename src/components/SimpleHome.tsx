@@ -166,7 +166,23 @@ const range = (r: Row) => {
   return r.end.slice(5, 7) === r.date.slice(5, 7) ? `${r.date.slice(8)} - ${r.end.slice(8)}` : `${short(r.date)} - ${short(r.end)}`;
 };
 
+// Usual timing: [name, months, week (5 = last), weekday (0 = Sunday), days]. Pastors can change any date.
+const EVERY = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const USUAL: Array<[string, number[], number, number, number]> = [
+  ['Finance meeting', EVERY, 1, 6, 1],
+  ['Katikasi', EVERY, 4, 6, 1],
+  ['Big Sunday', EVERY, 5, 0, 1],
+  ['Dare', [1, 6, 10], 3, 6, 1],
+  ['Pfigamwedzi', [3, 7, 10], 5, 6, 1],
+  ['Sungano yemadzimai', [2], 4, 5, 3],
+  ['Sungano yevarume', [3], 3, 5, 3],
+  ['Sungano yevasikana', [9], 2, 5, 3],
+  ['Sungano yevakomana', [9], 3, 5, 3],
+  ['Chirairo', [4, 7, 11], 2, 5, 3],
+];
+
 function Pastor({ year, events }: Props) {
+  const [ticked, setTicked] = useState<string[]>([]);
   const key = `nhevedzano-v2-${year}`;
   const [data, setData] = useState<{ church: string; theme: string; contacts: string; rows: Row[] }>(() => {
     try {
@@ -248,6 +264,25 @@ function Pastor({ year, events }: Props) {
     ...data.rows,
   ].sort((a, b) => a.date.localeCompare(b.date));
 
+  const fill = () => {
+    const added: Row[] = USUAL.filter(([name]) => ticked.includes(name)).flatMap(([name, months, week, weekday, length]) =>
+      months.map((m) => {
+        const first = 1 + ((weekday - new Date(Date.UTC(year, m - 1, 1)).getUTCDay() + 7) % 7);
+        const days = new Date(Date.UTC(year, m, 0)).getUTCDate();
+        const weeks = [0, 1, 2, 3, 4].map((n) => first + n * 7).filter((d) => d <= days);
+        const usual = Math.min(week, weeks.length) - 1;
+        const make = (day: number): Row => {
+          const start = Date.UTC(year, m - 1, day);
+          return { date: iso(start), end: iso(start + (length - 1) * DAY), title: name, venue: '' };
+        };
+        // Use the usual week, or the nearest one without a national date.
+        const free = [...weeks].sort((a, b) => Math.abs(a - weeks[usual]) - Math.abs(b - weeks[usual])).find((d) => !clash(make(d)));
+        return make(free ?? weeks[usual]);
+      }));
+    setData((d) => ({ ...d, rows: [...d.rows.filter((r) => !ticked.includes(r.title)), ...added].sort((a, b) => a.date.localeCompare(b.date)) }));
+    setNote(`✅ Done! ${added.length} dates were added. Check them below, change venues, then Download.`);
+  };
+
   const download = () => {
     const body = MONTHS.map((name, m) => {
       const list = all.filter((r) => Number(r.date.slice(5, 7)) === m + 1);
@@ -288,6 +323,22 @@ function Pastor({ year, events }: Props) {
         </label>
       )}
       <p className="text-center text-base">National dates are already included.</p>
+      <details className="rounded-xl border border-line-strong bg-surface p-3">
+        <summary className="cursor-pointer text-lg font-semibold">✅ I have no old copy</summary>
+        <p className="py-2">Tick what your church does.</p>
+        {USUAL.map(([name]) => (
+          <label key={name} className="flex items-center gap-3 py-2 text-lg">
+            <input
+              type="checkbox"
+              className="h-6 w-6"
+              checked={ticked.includes(name)}
+              onChange={(e) => setTicked((t) => (e.target.checked ? [...t, name] : t.filter((x) => x !== name)))}
+            />
+            {name}
+          </label>
+        ))}
+        <button type="button" className={big} disabled={!ticked.length} onClick={fill}>Fill my calendar</button>
+      </details>
       {note && <p role="status" className="text-lg font-semibold">{note}</p>}
 
       <select className={plain} value="" onChange={(e) => e.target.value && add(e.target.value === 'Other' ? '' : e.target.value)}>
